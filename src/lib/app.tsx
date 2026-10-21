@@ -1,0 +1,104 @@
+// What every part of the signed-in app can reach: the user, the places, navigation, the map.
+
+import { createContext, useContext } from "react";
+import type { Category, Me, Place, ServerInfo } from "./api";
+import type { Route } from "./router";
+
+export type SettingsPage = "profile" | "preferences" | "security" | "data" | "shortcuts" | "users" | "about";
+
+/** The sidebar's lists: everything, places I added, places I haven't rated, 4 stars and up. */
+export type ListFilter = "all" | "mine" | "unrated" | "top";
+
+/** A place being added or edited in the side panel. */
+export interface Draft {
+  /** Set when editing an existing place. */
+  id?: string;
+  name: string;
+  category: Category;
+  lat: number | null;
+  lng: number | null;
+  address: string;
+  url: string;
+  rating: number;
+  comment: string;
+}
+
+export interface MapApi {
+  flyTo: (lng: number, lat: number, zoom?: number) => void;
+  fitPlaces: (places: Pick<Place, "lat" | "lng">[], animate?: boolean) => void;
+  center: () => { lng: number; lat: number } | null;
+  /** The places within the visible part of the map. */
+  bounds: () => { west: number; south: number; east: number; north: number } | null;
+  /** Calls `fn` whenever the map stops moving; returns the unsubscribe. */
+  onMove: (fn: () => void) => () => void;
+}
+
+export interface AppContextValue {
+  me: Me;
+  setMe: (me: Me) => void;
+  server: ServerInfo | undefined;
+  route: Route;
+  query: Record<string, string>;
+  navigate: (route: Route, query?: Record<string, string>, replace?: boolean) => void;
+  setQuery: (patch: Record<string, string | undefined>, replace?: boolean) => void;
+  /** Every place, newest first. */
+  places: Place[] | undefined;
+  /** The places the sidebar's filters leave. */
+  visible: Place[];
+  category: Category | null;
+  list: ListFilter;
+  reloadPlaces: () => void;
+  openPlace: (id: string | null) => void;
+  /** Starts adding a place (optionally at a spot), or editing one. */
+  startDraft: (draft?: Partial<Draft>) => void;
+  draft: Draft | null;
+  setDraft: (draft: Draft | null) => void;
+  map: MapApi | null;
+  openSettings: (page?: SettingsPage) => void;
+  signOut: () => void;
+  sidebarVisible: boolean;
+  toggleSidebar: () => void;
+  /** The place panel on the right. */
+  panelVisible: boolean;
+  togglePanel: () => void;
+  openSearch: () => void;
+}
+
+export const AppContext = createContext<AppContextValue | null>(null);
+
+export function useApp(): AppContextValue {
+  const v = useContext(AppContext);
+  if (!v) throw new Error("useApp outside the app");
+  return v;
+}
+
+/** Whether `p` passes the sidebar's filters. */
+export function matches(p: Place, me: Me, category: Category | null, list: ListFilter): boolean {
+  if (category && p.category !== category) return false;
+  if (list === "mine") return p.createdBy === me.id;
+  if (list === "unrated") return p.myRating === null;
+  if (list === "top") return (p.rating ?? 0) >= 4;
+  return true;
+}
+
+/**
+ * The busiest area: the place with the most others within `radius` metres, and those neighbours.
+ * Quadratic, which is fine for the few thousand places a group of friends adds.
+ */
+export function densest<T extends { lat: number; lng: number }>(places: T[], radius = 50_000): T[] {
+  let best: T[] = [];
+  for (const p of places) {
+    const near = places.filter((q) => distance(p, q) <= radius);
+    if (near.length > best.length) best = near;
+  }
+  return best;
+}
+
+/** Straight-line distance in metres. */
+export function distance(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad;
+  const dLng = (b.lng - a.lng) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371e3 * Math.asin(Math.sqrt(h));
+}

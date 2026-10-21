@@ -1,0 +1,131 @@
+import { useRef, type CSSProperties, type ReactNode } from "react";
+import { useApp, matches, type ListFilter } from "../lib/app";
+import { useSettings } from "../lib/settings";
+import { CATEGORIES, CATEGORY_COLORS, CategoryIcon, categoryLabel } from "./categories";
+import { MapIcon, PanelLeft, Search, Smile, Star, UserIcon } from "./icons";
+
+const MIN_W = 200;
+const MAX_W = 480;
+const DEFAULT_W = 248;
+
+/** Same layout as Calendar's and Notes' sidebars: toggle and search on top, then the lists. */
+export function Sidebar() {
+  const { t, f, settings } = useSettings();
+  const { me, places, category, list, setQuery, toggleSidebar, openSearch, openPlace, route, map } = useApp();
+  const all = places ?? [];
+  const count = (l: ListFilter) => all.filter((p) => matches(p, me, null, l)).length;
+  const lists: { id: ListFilter; label: string; icon: ReactNode }[] = [
+    { id: "all", label: t("allPlaces"), icon: <MapIcon /> },
+    { id: "mine", label: t("myPlaces"), icon: <UserIcon /> },
+    { id: "unrated", label: t("toTry"), icon: <Smile /> },
+    { id: "top", label: t("topRated"), icon: <Star /> },
+  ];
+  const recent = all.slice(0, 8);
+
+  return (
+    <aside className="sidebar" style={{ "--sidebar-w": `${settings.sidebarWidth}px` } as CSSProperties}>
+      <ResizeHandle />
+      <div className="sidebar-top">
+        <button className="icon-button" title={`${t("toggleSidebar")} (Ctrl+B)`} aria-label={t("toggleSidebar")} onClick={toggleSidebar}>
+          <PanelLeft />
+        </button>
+        <div className="toolbar-spacer" />
+        <button className="icon-button" title={`${t("search")} (Ctrl+K)`} aria-label={t("search")} onClick={openSearch}>
+          <Search />
+        </button>
+      </div>
+
+      <nav className="sidebar-nav">
+        {lists.map((l) => (
+          <button
+            key={l.id}
+            className={`sidebar-row${list === l.id && !category ? " active" : ""}`}
+            onClick={() => setQuery({ filter: l.id === "all" ? undefined : l.id, category: undefined })}
+          >
+            {l.icon}
+            <span className="row-label">{l.label}</span>
+            <span className="row-meta">{places ? f.number(count(l.id)) : ""}</span>
+          </button>
+        ))}
+      </nav>
+
+      {/* Only the lists scroll; the header and pages stay put. */}
+      <div className="sidebar-scroll">
+        <div className="sidebar-group">
+          <div className="sidebar-group-title">{t("categories")}</div>
+          {CATEGORIES.map((c) => {
+            const n = all.filter((p) => matches(p, me, c, list)).length;
+            return (
+              <button
+                key={c}
+                className={`sidebar-row${category === c ? " active" : ""}${n === 0 ? " empty" : ""}`}
+                onClick={() => setQuery({ category: category === c ? undefined : c })}
+                style={{ "--c": CATEGORY_COLORS[c] } as CSSProperties}
+              >
+                <span className="category-icon-tinted">
+                  <CategoryIcon category={c} />
+                </span>
+                <span className="row-label">{t(categoryLabel(c))}</span>
+                <span className="row-meta">{n ? f.number(n) : ""}</span>
+              </button>
+            );
+          })}
+        </div>
+        {recent.length > 0 && (
+          <div className="sidebar-group">
+            <div className="sidebar-group-title">{t("recentPlaces")}</div>
+            {recent.map((p) => (
+              <button
+                key={p.id}
+                className={`sidebar-row${route.place === p.id ? " active" : ""}`}
+                title={p.name}
+                onClick={() => {
+                  openPlace(p.id);
+                  map?.flyTo(p.lng, p.lat);
+                }}
+              >
+                <span className="project-dot" style={{ "--c": CATEGORY_COLORS[p.category] } as CSSProperties} />
+                <span className="row-label">{p.name}</span>
+                <span className="row-meta">{p.rating !== null ? `★ ${f.rating(p.rating)}` : ""}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </aside>
+  );
+}
+
+/** Drag the right edge to resize; double-click to reset. */
+function ResizeHandle() {
+  const { update } = useSettings();
+  const drag = useRef<{ x: number; w: number; aside: HTMLElement } | null>(null);
+  const clamp = (w: number) => Math.round(Math.min(MAX_W, Math.max(MIN_W, w)));
+  return (
+    <div
+      className="sidebar-resize"
+      role="separator"
+      aria-orientation="vertical"
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        const aside = e.currentTarget.parentElement!;
+        drag.current = { x: e.clientX, w: aside.getBoundingClientRect().width, aside };
+        e.currentTarget.setPointerCapture(e.pointerId);
+        document.documentElement.classList.add("resizing-sidebar");
+        e.preventDefault();
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (d) d.aside.style.setProperty("--sidebar-w", `${clamp(d.w + e.clientX - d.x)}px`);
+      }}
+      onPointerUp={(e) => {
+        const d = drag.current;
+        if (!d) return;
+        drag.current = null;
+        document.documentElement.classList.remove("resizing-sidebar");
+        update({ sidebarWidth: clamp(d.w + e.clientX - d.x) });
+      }}
+      onDoubleClick={() => update({ sidebarWidth: DEFAULT_W })}
+    />
+  );
+}

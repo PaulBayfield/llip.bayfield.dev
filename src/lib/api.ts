@@ -1,0 +1,133 @@
+// Talking to the Llip server (same origin; Vite proxies /api in development).
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export async function api<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    method: init?.method ?? (init?.body !== undefined ? "POST" : "GET"),
+    headers: init?.body !== undefined ? { "Content-Type": "application/json" } : undefined,
+    body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
+    credentials: "same-origin",
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    if (res.status === 401 && !path.startsWith("/auth/")) window.dispatchEvent(new Event("llip:signed-out"));
+    throw new ApiError(res.status, data?.error ?? `Request failed (${res.status})`);
+  }
+  return res.status === 204 ? (undefined as T) : res.json();
+}
+
+export function query(params: Record<string, string | number | undefined>): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined) q.set(k, String(v));
+  const s = q.toString();
+  return s ? `?${s}` : "";
+}
+
+// --- Types (mirroring the server) ---
+
+export const CATEGORIES = ["restaurant", "cafe", "bar", "sight", "museum", "nature", "shop", "hotel", "other"] as const;
+export type Category = (typeof CATEGORIES)[number];
+
+export interface Me {
+  id: string;
+  name: string;
+  email: string | null;
+  isAdmin: boolean;
+  ssoLinked: boolean;
+  createdAt: string;
+}
+
+export interface Place {
+  id: string;
+  name: string;
+  category: Category;
+  lat: number;
+  lng: number;
+  address: string;
+  url: string;
+  /** Null once its author deleted their account. */
+  createdBy: string | null;
+  createdByName: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** Average of everyone's ratings; null without reviews. */
+  rating: number | null;
+  reviewCount: number;
+  myRating: number | null;
+}
+
+export interface Review {
+  userId: string;
+  userName: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PlaceDetail extends Place {
+  reviews: Review[];
+}
+
+/** An address search result (Photon). */
+export interface GeoResult {
+  name: string;
+  address: string;
+  lat: number;
+  lng: number;
+  category: Category | null;
+  poi: boolean;
+}
+
+export interface AuthConfig {
+  oidc: { name: string } | null;
+  /** Local development sign-in (DEV_LOGIN_USER). */
+  dev: boolean;
+}
+
+/** GET /app/updates: whether a newer release is out on GitHub. */
+export interface UpdateStatus {
+  current: string;
+  latest: { version: string; url: string; publishedAt: string | null } | null;
+  available: boolean;
+  releasesUrl: string;
+  checkedAt: string | null;
+  /** UPDATE_CHECK=false on the server. */
+  disabled?: boolean;
+  error?: string;
+}
+
+export interface ServerInfo {
+  oidc: { name: string } | null;
+  geocoder: boolean;
+  version: string;
+}
+
+export interface Session {
+  id: string;
+  method: string;
+  userAgent: string;
+  ip: string;
+  createdAt: string;
+  lastSeenAt: string;
+  current: boolean;
+}
+
+export interface AdminUser {
+  id: string;
+  name: string;
+  email: string | null;
+  isAdmin: boolean;
+  ssoLinked: boolean;
+  createdAt: string;
+  lastSeenAt: string | null;
+  places: number;
+  reviews: number;
+}

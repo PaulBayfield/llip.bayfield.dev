@@ -1,0 +1,316 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { api, ApiError, type GeoResult, type Me, type Place, type ServerInfo } from "./lib/api";
+import { AppContext, densest, matches, type AppContextValue, type Draft, type ListFilter, type MapApi, type SettingsPage } from "./lib/app";
+import { MOBILE_QUERY, invalidate, useApi, useMediaQuery } from "./lib/hooks";
+import { useRouter } from "./lib/router";
+import { SettingsProvider, useSettings } from "./lib/settings";
+import { ToastProvider } from "./components/common";
+import { Sidebar } from "./components/Sidebar";
+import { SignIn } from "./components/SignIn";
+import { SettingsDialog } from "./components/SettingsDialog";
+import { SearchDialog } from "./components/SearchDialog";
+import { Toolbar } from "./components/Toolbar";
+import { MapView } from "./components/MapView";
+import { PlacePanel } from "./components/PlacePanel";
+import { categoryLabel, isCategory } from "./components/categories";
+import { Dropdown as Floating } from "./components/pickers";
+import { Plus } from "./components/icons";
+
+export default function App() {
+  return (
+    <SettingsProvider>
+      <ToastProvider>
+        <Root />
+      </ToastProvider>
+    </SettingsProvider>
+  );
+}
+
+function Root() {
+  const router = useRouter();
+  const [me, setMe] = useState<Me | null | undefined>(undefined);
+  // Set by the server when single sign-on fails (it redirects back with ?signin_error=…).
+  const [signinError] = useState(() => new URLSearchParams(location.search).get("signin_error"));
+
+  const loadMe = useCallback(() => {
+    api<Me>("/auth/me").then(setMe, (e) => (e instanceof ApiError && e.status === 401 ? setMe(null) : setMe(null)));
+  }, []);
+
+  useEffect(() => loadMe(), [loadMe]);
+
+  useEffect(() => {
+    if (signinError) router.setQuery({ signin_error: undefined }, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Any API call answering 401 means the session ended (expired, signed out elsewhere).
+  useEffect(() => {
+    const onSignedOut = () => setMe(null);
+    window.addEventListener("llip:signed-out", onSignedOut);
+    return () => window.removeEventListener("llip:signed-out", onSignedOut);
+  }, []);
+
+  if (me === undefined) return <div className="splash" />;
+  if (me === null) return <SignIn error={signinError} onSignedIn={loadMe} />;
+  return <Shell me={me} setMe={setMe} router={router} onSignedOut={() => setMe(null)} />;
+}
+
+const emptyDraft = (patch?: Partial<Draft>): Draft => ({
+  name: "",
+  category: "other",
+  lat: null,
+  lng: null,
+  address: "",
+  url: "",
+  rating: 0,
+  comment: "",
+  ...patch,
+});
+
+function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => void; router: ReturnType<typeof useRouter>; onSignedOut: () => void }) {
+  const { settings, update, t, lang } = useSettings();
+  const mobile = useMediaQuery(MOBILE_QUERY);
+  const [drawer, setDrawer] = useState(false);
+  const [mobilePanel, setMobilePanel] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [draft, setDraftState] = useState<Draft | null>(null);
+  const [map, setMap] = useState<MapApi | null>(null);
+  const [menu, setMenu] = useState<{ lng: number; lat: number; x: number; y: number } | null>(null);
+  const [settingsPage, setSettingsPage] = useState<SettingsPage | null>(() => {
+    const p = new URLSearchParams(location.search).get("settings");
+    return p ? (p as SettingsPage) : null;
+  });
+  const server = useApi<ServerInfo>("/app/server").data;
+  const placesReq = useApi<Place[]>("/app/places", true);
+
+  useEffect(() => {
+    if (new URLSearchParams(location.search).has("settings")) router.setQuery({ settings: undefined }, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const r = router.route;
+  const category = isCategory(router.query.category) ? router.query.category : null;
+  const list: ListFilter = (["mine", "unrated", "top"] as const).find((l) => l === router.query.filter) ?? "all";
+  const visible = useMemo(() => (placesReq.data ?? []).filter((p) => matches(p, me, category, list)), [placesReq.data, me, category, list]);
+
+  // On opening, show where most places are (unless a shared link points at one place).
+  const [centered, setCentered] = useState(false);
+  useEffect(() => {
+    if (centered || !map || !placesReq.data) return;
+    setCentered(true);
+    if (!r.place) map.fitPlaces(densest(placesReq.data), false);
+  }, [centered, map, placesReq.data, r.place]);
+
+  // A shared link (/p/<id>): fly there once the map and places are in.
+  const [flewTo, setFlewTo] = useState<string | null>(null);
+  useEffect(() => {
+    if (!map || !r.place || flewTo === r.place) return;
+    const p = placesReq.data?.find((p) => p.id === r.place);
+    if (p) {
+      map.flyTo(p.lng, p.lat);
+      setFlewTo(r.place);
+    }
+  }, [map, r.place, placesReq.data, flewTo]);
+
+  // Close the drawers when navigating on phones.
+  useEffect(() => {
+    setDrawer(false);
+  }, [r]);
+
+  const sidebarVisible = mobile ? drawer : settings.sidebar;
+  const panelVisible = !!draft || (mobile ? mobilePanel || !!r.place : settings.panel);
+  const toggleSidebar = () => (mobile ? setDrawer((d) => !d) : update({ sidebar: !settings.sidebar }));
+  const togglePanel = () => {
+    if (draft) return setDraftState(null);
+    if (mobile) {
+      if (r.place) router.navigate({ name: "map" });
+      setMobilePanel((p) => !p);
+    } else update({ panel: !settings.panel });
+  };
+  const openPlace = (id: string | null) => {
+    setDraftState(null);
+    setFlewTo(id);
+    router.navigate(id ? { name: "map", place: id } : { name: "map" });
+  };
+
+  /** Clicking the map while adding: fill the address from the spot, unless one was typed. */
+  const moveDraft = (lng: number, lat: number) => {
+    setDraftState((d) => (d ? { ...d, lng, lat } : d));
+    if (server?.geocoder === false) return;
+    void api<GeoResult | null>(`/app/reverse?lat=${lat}&lng=${lng}&lang=${lang}`)
+      .then((hit) => {
+        if (!hit) return;
+        setDraftState((d) =>
+          d && d.lat === lat && d.lng === lng
+            ? {
+                ...d,
+                address: d.address && !autoAddress.has(d.address) ? d.address : (autoAddress.add(hit.address || hit.name), hit.address || hit.name),
+                name: d.name || (hit.poi ? hit.name : ""),
+                category: d.category === "other" && hit.poi && hit.category ? hit.category : d.category,
+              }
+            : d,
+        );
+      })
+      .catch(() => {});
+  };
+
+  const startDraft = (patch?: Partial<Draft>) => {
+    setMenu(null);
+    setDraftState(emptyDraft(patch));
+    if (mobile) setDrawer(false);
+  };
+
+  const value: AppContextValue = {
+    me,
+    setMe,
+    server,
+    route: r,
+    query: router.query,
+    navigate: router.navigate,
+    setQuery: router.setQuery,
+    places: placesReq.data,
+    visible,
+    category,
+    list,
+    reloadPlaces: () => {
+      invalidate("/app/places");
+      placesReq.reload();
+    },
+    openPlace,
+    startDraft,
+    draft,
+    setDraft: setDraftState,
+    map,
+    openSettings: (page) => setSettingsPage(page ?? "profile"),
+    signOut: () => {
+      void api("/auth/logout", { method: "POST" }).finally(() => {
+        invalidate();
+        onSignedOut();
+      });
+    },
+    sidebarVisible,
+    toggleSidebar,
+    panelVisible,
+    togglePanel,
+    openSearch: () => setSearchOpen(true),
+  };
+
+  // The same keys as Calendar and Notes.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      const inField = !!target.closest?.("input, textarea, select, [contenteditable]");
+      const ctrl = e.ctrlKey || e.metaKey;
+      const k = e.key.toLowerCase();
+
+      if (ctrl && !e.altKey && !e.shiftKey && (k === "b" || k === "\\")) {
+        e.preventDefault();
+        toggleSidebar();
+        return;
+      }
+      if (ctrl && !e.altKey && k === "k") {
+        e.preventDefault();
+        setSearchOpen(true);
+        return;
+      }
+      if (ctrl && !e.altKey && e.key === ",") {
+        e.preventDefault();
+        setSettingsPage((p) => p ?? "profile");
+        return;
+      }
+      if (ctrl && !e.altKey && k === ".") {
+        e.preventDefault();
+        togglePanel();
+        return;
+      }
+      if (k === "escape" && !settingsPage && !searchOpen && !document.querySelector(".dialog-backdrop, .picker")) {
+        if (menu) setMenu(null);
+        else if (draft) setDraftState(null);
+        else if (mobile && (drawer || mobilePanel)) {
+          setDrawer(false);
+          setMobilePanel(false);
+        } else if (r.place && !inField) openPlace(null);
+        return;
+      }
+
+      // Single keys: not while typing, in a dialog, or with modifiers.
+      if (ctrl || e.altKey || inField || settingsPage || searchOpen) return;
+      if (document.querySelector(".dialog-backdrop, .picker")) return;
+      if (k === "\\") toggleSidebar();
+      else if (k === "/") setSearchOpen(true);
+      else if (k === ".") togglePanel();
+      else if (k === "n" && !draft) startDraft();
+      else if (k === "f") map?.fitPlaces(visible);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const title = category ? t(categoryLabel(category)) : list === "mine" ? t("myPlaces") : list === "unrated" ? t("toTry") : list === "top" ? t("topRated") : t("map");
+
+  return (
+    <AppContext.Provider value={value}>
+      <div className="app">
+        {sidebarVisible && (
+          <>
+            {mobile && <div className="sidebar-backdrop" onClick={() => setDrawer(false)} />}
+            <Sidebar />
+          </>
+        )}
+        <main className="main">
+          <Toolbar title={title} loading={placesReq.loading && !placesReq.data} />
+          <div className="content map-content">
+            <MapView
+              places={visible}
+              selected={r.place ?? null}
+              onSelect={(id) => openPlace(id)}
+              draft={draft}
+              onDraftMove={moveDraft}
+              onContextMenu={setMenu}
+              onReady={setMap}
+            />
+            {draft && draft.lat === null && <div className="map-hint">{t("pickOnMap")}</div>}
+            {menu && <MapMenu at={menu} onClose={() => setMenu(null)} onAdd={() => startDraft({ lat: menu.lat, lng: menu.lng })} onReverse={moveDraft} />}
+          </div>
+        </main>
+        {panelVisible && <PlacePanel />}
+      </div>
+      {searchOpen && <SearchDialog onClose={() => setSearchOpen(false)} />}
+      {settingsPage && <SettingsDialog page={settingsPage} onClose={() => setSettingsPage(null)} />}
+    </AppContext.Provider>
+  );
+}
+
+/** Addresses filled in from a map click (replaced by the next click, unlike typed ones). */
+const autoAddress = new Set<string>();
+
+/** Right-click (or long press) on the map: add a place there. */
+function MapMenu({ at, onClose, onAdd, onReverse }: { at: { lng: number; lat: number; x: number; y: number }; onClose: () => void; onAdd: () => void; onReverse: (lng: number, lat: number) => void }) {
+  const { t } = useSettings();
+  const anchor = useMemo(() => {
+    const el = document.querySelector(".map-content") as HTMLElement | null;
+    const box = el?.getBoundingClientRect();
+    const fake = { getBoundingClientRect: () => new DOMRect((box?.left ?? 0) + at.x, (box?.top ?? 0) + at.y, 0, 0), contains: () => false } as unknown as HTMLElement;
+    return { current: fake };
+  }, [at]);
+  return (
+    <Floating anchor={anchor} onClose={onClose} className="menu-floating">
+      <div className="menu" role="menu">
+        <div className="menu-label tabular">
+          {at.lat.toFixed(5)}, {at.lng.toFixed(5)}
+        </div>
+        <button
+          onClick={() => {
+            onAdd();
+            onReverse(at.lng, at.lat);
+          }}
+        >
+          <span>{t("addPlaceHere")}</span>
+          <Plus size={14} />
+        </button>
+      </div>
+    </Floating>
+  );
+}

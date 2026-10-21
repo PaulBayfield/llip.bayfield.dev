@@ -1,0 +1,459 @@
+/* Llip's own pieces, on top of the shared styles.css: the map, categories, stars and the place panel. */
+
+/* ---------- Map ---------- */
+
+.map-content {
+  position: relative;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+.map-wrap,
+.map {
+  position: absolute;
+  inset: 0;
+}
+.map {
+  background: var(--bg-subtle);
+}
+.map canvas.picking {
+  cursor: crosshair;
+}
+.map-controls {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 2;
+}
+.map-control-group {
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  background: var(--bg-elevated);
+  overflow: hidden;
+}
+.map-control {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  color: var(--text);
+  background: var(--bg-elevated);
+}
+.map-control-group .map-control + .map-control {
+  border-top: 1px solid var(--border-strong);
+}
+.map-controls > .map-control {
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+.map-control:hover {
+  background: color-mix(in srgb, var(--text) 6%, var(--bg-elevated));
+}
+.map-hint {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  max-width: calc(100% - 120px);
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  font-weight: 500;
+  pointer-events: none;
+}
+.maplibregl-ctrl-attrib {
+  font-size: 11px;
+}
+.maplibregl-ctrl-attrib.maplibregl-compact {
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+}
+.maplibregl-ctrl-attrib a {
+  color: inherit;
+}
+
+/* ---------- Sidebar ---------- */
+
+.sidebar-group + .sidebar-group {
+  margin-top: 16px;
+}
+
+/* ---------- Categories ---------- */
+
+.category-badge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  background: var(--c);
+  color: #fff;
+}
+.category-icon-tinted {
+  display: grid;
+}
+.sidebar-row .category-icon-tinted svg {
+  color: var(--c);
+}
+.sidebar-row.empty .row-label {
+  color: var(--text-faint);
+}
+.category-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.category-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+}
+.category-chip svg {
+  color: var(--c);
+}
+.category-chip:hover {
+  background: var(--hover);
+}
+.category-chip.active {
+  background: var(--c);
+  border-color: var(--c);
+  color: #fff;
+}
+.category-chip.active svg {
+  color: #fff;
+}
+
+/* ---------- Stars ---------- */
+
+.stars {
+  display: inline-flex;
+  gap: 1px;
+  vertical-align: -2px;
+}
+.star-empty {
+  fill: var(--border-strong);
+}
+.star-full {
+  fill: #f2b01e;
+}
+.star-input {
+  display: inline-flex;
+  gap: 2px;
+}
+.star-button {
+  padding: 2px;
+  border-radius: 4px;
+  display: grid;
+  transition: transform 80ms;
+}
+.star-button:hover {
+  transform: scale(1.12);
+}
+.star-button.preview .star-full {
+  fill: color-mix(in srgb, #f2b01e 80%, var(--bg));
+}
+.rating-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.rating-number {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Place panel ---------- */
+
+.place-panel {
+  width: 340px;
+}
+.panel-count {
+  font-size: 12px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+.panel-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.panel-tools-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.small-select {
+  height: 28px;
+  font-size: 12px;
+  min-width: 0;
+  max-width: 150px;
+}
+.skeleton {
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--hover), var(--active), var(--hover));
+  background-size: 200% 100%;
+  animation: skeleton 1.2s ease-in-out infinite;
+}
+@keyframes skeleton {
+  to {
+    background-position: -200% 0;
+  }
+}
+.place-list {
+  padding: 6px 8px 16px;
+  gap: 1px;
+}
+.place-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 8px;
+  text-align: left;
+  min-width: 0;
+}
+.place-row:hover {
+  background: var(--hover);
+}
+.place-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.place-row-name {
+  font-weight: 550;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.place-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+  min-width: 0;
+  white-space: nowrap;
+}
+.place-row-address {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-faint);
+}
+.place-row-distance {
+  font-size: 12px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+.panel-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 40px 16px;
+  color: var(--text-muted);
+}
+.panel-empty strong {
+  color: var(--text);
+}
+
+.place-head {
+  gap: 8px;
+}
+.place-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  border-radius: 8px;
+  margin: 0 -4px;
+  padding: 4px;
+}
+.place-title:hover {
+  background: var(--hover);
+}
+.place-title h2 {
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.place-line {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.place-line svg {
+  flex: none;
+  margin-top: 2px;
+}
+.place-line a {
+  color: var(--primary);
+  overflow-wrap: anywhere;
+}
+.place-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0;
+}
+.review-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.review-form textarea,
+.place-form textarea {
+  height: auto;
+  padding: 8px 10px;
+  resize: vertical;
+  font: inherit;
+  line-height: 1.45;
+}
+.review-form-actions,
+.form-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.form-actions {
+  justify-content: flex-end;
+  padding: 12px 0 4px;
+  border-top: 1px solid var(--border-strong);
+}
+.link-button.danger {
+  color: var(--accent);
+}
+.review {
+  display: flex;
+  gap: 10px;
+  padding: 6px 0;
+}
+.review-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.review-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.review-author {
+  font-weight: 600;
+  font-size: 13px;
+}
+.review-comment {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.place-form .field {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.place-form .panel-section {
+  gap: 12px;
+}
+.pick-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  background: color-mix(in srgb, var(--warning) 12%, transparent);
+  color: var(--text);
+}
+.pick-hint.done {
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+}
+.pick-hint svg {
+  flex: none;
+}
+.address-search {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.address-results {
+  display: flex;
+  flex-direction: column;
+  margin: 0 -8px;
+}
+.address-result {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 6px 8px;
+  border-radius: 6px;
+  text-align: left;
+  font-size: 13px;
+}
+.address-result svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-muted);
+}
+.address-result.active {
+  background: var(--hover);
+}
+.address-result-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* Phones: the panel is a sheet over the bottom of the map. */
+@media (max-width: 760px) {
+  .place-panel {
+    position: fixed;
+    z-index: 30;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    height: min(62vh, 560px);
+    border-left: 0;
+    border-radius: 14px 14px 0 0;
+    box-shadow: var(--shadow);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .map-hint {
+    max-width: calc(100% - 80px);
+  }
+}

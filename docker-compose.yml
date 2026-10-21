@@ -1,0 +1,32 @@
+services:
+  llip:
+    image: ghcr.io/paulbayfield/llip.bayfield.dev:latest
+    build: .
+    env_file: server/.env
+    environment:
+      DATABASE_URL: postgres://llip:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@llip-db:5432/llip
+      DATABASE_POOL_MAX: "10"
+    ports:
+      - "8800:8800"
+    depends_on:
+      llip-db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  llip-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: llip
+      POSTGRES_USER: llip
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - llip-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U llip -d llip"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  llip-db:
