@@ -10,8 +10,10 @@ import { PageHeader, Row } from "./common";
 
 export function UsersPage() {
   const { t, f } = useSettings();
-  const { me } = useApp();
+  const { me, server } = useApp();
   const toast = useToast();
+  /** Admin rights follow the provider's groups: the page can't grant or remove them. */
+  const groupAdmins = !!server?.oidc?.adminGroups;
   const users = useApi<AdminUser[]>("/app/admin/users");
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<AdminUser | null>(null);
@@ -31,7 +33,7 @@ export function UsersPage() {
 
   return (
     <>
-      <PageHeader title={t("users")} hint={t("usersHint")} />
+      <PageHeader title={t("users")} hint={groupAdmins ? `${t("usersHint")} ${t("adminsFromGroups", { name: server!.oidc!.name })}` : t("usersHint")} />
       <section>
         <div className="settings-list">
           {(users.data ?? []).map((u) => (
@@ -61,6 +63,7 @@ export function UsersPage() {
                           key={role}
                           className={u.role === role ? "active" : ""}
                           title={t(`roleHint_${role}`)}
+                          disabled={groupAdmins && u.role !== role && (role === "admin" || u.role === "admin")}
                           onClick={() => {
                             close();
                             if (u.role !== role) void patch(u.id, { role });
@@ -162,7 +165,7 @@ function NewUserDialog({ onClose, onCreated }: { onClose: () => void; onCreated:
         <label className="field">
           {t("role")}
           <select value={form.role} onChange={(e) => set({ role: e.target.value as Role })}>
-            {ROLES.map((role) => (
+            {ROLES.filter((role) => role !== "admin" || !server?.oidc?.adminGroups).map((role) => (
               <option key={role} value={role}>
                 {t(`role_${role}`)}
               </option>

@@ -154,18 +154,22 @@ async function oidcUser(claims: Claims): Promise<User> {
   if (cfg.allowedGroups.length && !groups.some((g) => cfg.allowedGroups.includes(g))) {
     throw new HttpError(403, "Your account isn't allowed to use Llip.");
   }
-  const admin = cfg.adminGroups.length > 0 && groups.some((g) => cfg.adminGroups.includes(g));
-  // Admin groups only ever promote: other roles are the admins' call, in Settings → Users.
+  // With OIDC_ADMIN_GROUPS set, the provider decides who is an admin, at every sign-in:
+  // joining a group makes you one, leaving it makes you a collaborator again.
+  const managed = cfg.adminGroups.length > 0;
+  const admin = managed && groups.some((g) => cfg.adminGroups.includes(g));
+  if (managed) console.log(`OIDC sign-in: ${claims.preferred_username ?? claims.sub} is in ${JSON.stringify(groups)}, admin: ${admin}`);
+  const signedIn = async (id: string) => {
+    if (managed) await sql`UPDATE users SET role = CASE WHEN ${admin} THEN 'admin' WHEN role = 'admin' THEN 'collaborator' ELSE role END WHERE id = ${id}`;
+    return (await getUser(id))!;
+  };
   const claim = async (u: User) => {
-    await sql`UPDATE users SET oidc_sub = ${claims.sub}, role = CASE WHEN ${admin} THEN 'admin' ELSE role END WHERE id = ${u.id}`;
-    return (await getUser(u.id))!;
+    await sql`UPDATE users SET oidc_sub = ${claims.sub} WHERE id = ${u.id}`;
+    return signedIn(u.id);
   };
 
   const [bySub] = await sql<User[]>`SELECT * FROM users WHERE oidc_sub = ${claims.sub}`;
-  if (bySub) {
-    if (admin && bySub.role !== "admin") await sql`UPDATE users SET role = 'admin' WHERE id = ${bySub.id}`;
-    return (await getUser(bySub.id))!;
-  }
+  if (bySub) return signedIn(bySub.id);
 
   // Authentik marks every email unverified by default, so the flag isn't checked: the
   // provider is your own, like the username match below.
@@ -185,7 +189,7 @@ async function oidcUser(claims: Claims): Promise<User> {
   const [emailTaken] = email ? await sql`SELECT 1 FROM users WHERE lower(email) = ${email}` : [];
   await sql`
     INSERT INTO users (id, name, email, oidc_sub, role)
-    VALUES (${id}, ${claims.name ?? ""}, ${email && !emailTaken ? email : null}, ${claims.sub}, ${count === 0 || admin ? "admin" : cfg.defaultRole})`;
+    VALUES (${id}, ${claims.name ?? ""}, ${email && !emailTaken ? email : null}, ${claims.sub}, ${admin || (count === 0 && !managed) ? "admin" : cfg.defaultRole})`;
   return (await getUser(id))!;
 }
 

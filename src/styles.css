@@ -522,6 +522,11 @@ input:disabled {
 .menu button.active {
   font-weight: 600;
 }
+.menu button:disabled {
+  opacity: 0.45;
+  cursor: default;
+  background: none;
+}
 .menu button.danger {
   color: var(--accent);
 }

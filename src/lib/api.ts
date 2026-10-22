@@ -139,7 +139,8 @@ export interface UpdateStatus {
 }
 
 export interface ServerInfo {
-  oidc: { name: string } | null;
+  /** `adminGroups`: admin rights follow the provider's groups (OIDC_ADMIN_GROUPS), not Settings → Users. */
+  oidc: { name: string; adminGroups: boolean } | null;
   /** Which address search answers (Google falls back to Photon); null: none. */
   geocoder: "google" | "photon" | null;
   version: string;

@@ -314,7 +314,7 @@ api.post("/sessions/revoke-others", async (c) => {
 
 // --- Server ---
 
-api.get("/server", (c) => c.json({ oidc: oidc ? { name: oidc.name } : null, geocoder, version: APP_VERSION }));
+api.get("/server", (c) => c.json({ oidc: oidc ? { name: oidc.name, adminGroups: oidc.adminGroups.length > 0 } : null, geocoder, version: APP_VERSION }));
 
 /** Whether a newer release is out. `?refresh=1` skips the cache (the "Check for updates" button). */
 api.get("/updates", async (c) => {
@@ -327,6 +327,10 @@ api.get("/updates", async (c) => {
 });
 
 // --- Admin ---
+
+/** With OIDC_ADMIN_GROUPS set, admin rights follow the provider's groups (see auth.ts), not this page. */
+const GROUP_MANAGED = "Admins come from your identity provider's groups: add or remove them there.";
+const groupManaged = () => !!oidc && oidc.adminGroups.length > 0;
 
 const admin = new Hono<AppEnv>();
 admin.use("*", requireAdmin);
@@ -350,6 +354,7 @@ admin.post("/users", async (c) => {
   if (taken) throw new HttpError(409, "That username or email is taken");
   const role = b.role === undefined ? "collaborator" : b.role;
   if (!isRole(role)) throw bad("Pick a role: viewer, collaborator or admin");
+  if (role === "admin" && groupManaged()) throw bad(GROUP_MANAGED);
   await sql`INSERT INTO users (id, name, email, role) VALUES (${id}, ${str(b.name, 100)}, ${email}, ${role})`;
   return c.json({ ok: true }, 201);
 });
@@ -360,6 +365,9 @@ admin.patch("/users/:id", async (c) => {
   if (b.role !== undefined) {
     if (!isRole(b.role)) throw bad("Pick a role: viewer, collaborator or admin");
     if (id === c.get("user").id) throw bad("You can't change your own role");
+    const target = await getUser(id);
+    if (!target) throw new HttpError(404, "This user doesn't exist anymore");
+    if ((b.role === "admin" || target.role === "admin") && b.role !== target.role && groupManaged()) throw bad(GROUP_MANAGED);
     await sql`UPDATE users SET role = ${b.role} WHERE id = ${id}`;
   }
   if (b.signOut === true) await signOutEverywhere(id);
