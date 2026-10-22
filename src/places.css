@@ -85,6 +85,33 @@
   margin-top: 16px;
 }
 
+/* Search boxes with the icon inside (as in DevTime). */
+.search-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.search-field > svg {
+  position: absolute;
+  left: 9px;
+  color: var(--text-faint);
+  pointer-events: none;
+}
+.search-field .text-field {
+  padding-left: 30px;
+  width: 100%;
+}
+.search-field .spinner {
+  position: absolute;
+  right: 8px;
+}
+.segmented {
+  flex: none;
+}
+.segmented button {
+  white-space: nowrap;
+}
+
 /* ---------- Categories ---------- */
 
 .category-badge {
