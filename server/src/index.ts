@@ -8,7 +8,7 @@ import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { DEV_LOGIN_USER, DIST_DIR, GEOCODER_URL, PORT, PUBLIC_URL, oidc } from "./config.ts";
+import { DEV_LOGIN_USER, DIST_DIR, GEOCODER_URL, GOOGLE_MAPS_API_KEY, PORT, PUBLIC_URL, oidc } from "./config.ts";
 import { migrate, sql } from "./db.ts";
 import { api } from "./api.ts";
 import { authRoutes, sameOrigin } from "./auth.ts";
@@ -93,5 +93,5 @@ setInterval(
 serve({ fetch: app.fetch, port: PORT }, ({ port }) => {
   console.log(`Llip on http://localhost:${port} (public URL ${PUBLIC_URL})`);
   console.log(`  sign-in: ${[oidc && `SSO (${oidc.name})`, DEV_LOGIN_USER && `development sign-in as ${DEV_LOGIN_USER}`].filter(Boolean).join(", ")}`);
-  console.log(`  address search: ${GEOCODER_URL ?? "off"}`);
+  console.log(`  address search: ${[GOOGLE_MAPS_API_KEY && "Google Places", GEOCODER_URL && `Photon (${GEOCODER_URL})`].filter(Boolean).join(", then ") || "off"}`);
 });

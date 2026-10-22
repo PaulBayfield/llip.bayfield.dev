@@ -2,7 +2,8 @@
 // (with the option to add it), a category, or a settings page.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, query as qs, type GeoResult } from "../lib/api";
+import { api, newGeoSession, query as qs, resolveGeo, type GeoResult } from "../lib/api";
+import { useToast } from "./common";
 import { useApp, type SettingsPage } from "../lib/app";
 import { useSettings } from "../lib/settings";
 import type { StringKey } from "../lib/i18n";
@@ -35,17 +36,22 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [addresses, setAddresses] = useState<GeoResult[]>([]);
+  const session = useRef(newGeoSession());
+  const toast = useToast();
+  /** A picked address with its position (Google suggestions are looked up first). */
+  const located = (a: GeoResult, then: (l: Awaited<ReturnType<typeof resolveGeo>>) => void) => () =>
+    void resolveGeo(a, lang, session.current).then(then, (e: Error) => toast(e.message, "error"));
   const listRef = useRef<HTMLDivElement>(null);
   const q = norm(query.trim());
 
   // Addresses from the geocoder, after a short pause in typing.
   useEffect(() => {
     const text = query.trim();
-    if (text.length < 3 || server?.geocoder === false) return setAddresses([]);
+    if (text.length < 3 || (server && server.geocoder === null)) return setAddresses([]);
     let live = true;
     const timer = window.setTimeout(() => {
       const c = map?.center();
-      api<GeoResult[]>(`/app/geocode${qs({ q: text, lat: c?.lat.toFixed(4), lng: c?.lng.toFixed(4), lang })}`).then(
+      api<GeoResult[]>(`/app/geocode${qs({ q: text, lat: c?.lat.toFixed(4), lng: c?.lng.toFixed(4), lang, session: session.current })}`).then(
         (r) => live && setAddresses(r.slice(0, 5)),
         () => live && setAddresses([]),
       );
@@ -88,12 +94,12 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
       }
       for (const [i, a] of addresses.entries()) {
         out.push({
-          key: `addr:${i}:${a.lat},${a.lng}`,
+          key: `addr:${i}:${a.placeId ?? `${a.lat},${a.lng}`}`,
           section: "addresses",
           title: a.name,
           extra: a.address,
           icon: <MapPin size={16} />,
-          run: done(() => map?.flyTo(a.lng, a.lat, a.poi ? 17 : 13)),
+          run: done(located(a, (l) => map?.flyTo(l.lng, l.lat, l.poi ? 17 : 13))),
         });
       }
       if (addresses[0]) {
@@ -103,10 +109,12 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
           section: "addresses",
           title: `${t("addPlace")}: ${a.name}`,
           icon: <Plus size={16} />,
-          run: done(() => {
-            startDraft({ name: a.poi ? a.name : "", address: a.address, lat: a.lat, lng: a.lng, category: a.category ?? "other" });
-            map?.flyTo(a.lng, a.lat, 16);
-          }),
+          run: done(
+            located(a, (l) => {
+              startDraft({ name: l.poi ? l.name : "", address: l.address, lat: l.lat, lng: l.lng, category: l.category ?? "other", url: l.url ?? "", price: l.price ?? null });
+              map?.flyTo(l.lng, l.lat, 16);
+            }),
+          ),
         });
       }
       for (const s of SETTINGS.filter((s) => keep(t(s.label)))) {
@@ -114,7 +122,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
       }
     }
     return out;
-  }, [q, places, addresses, t, f, openPlace, openSettings, setFilters, map, startDraft, onClose, navigate]);
+  }, [q, places, addresses, t, f, openPlace, openSettings, setFilters, map, startDraft, onClose, navigate, lang, toast]);
 
   useEffect(() => setActive(0), [q]);
   useEffect(() => {

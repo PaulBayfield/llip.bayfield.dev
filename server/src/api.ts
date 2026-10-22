@@ -3,12 +3,13 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { sql, CATEGORIES, type Category } from "./db.ts";
-import { APP_VERSION, GEOCODER_URL, UPDATE_CHECK, oidc } from "./config.ts";
+import { APP_VERSION, UPDATE_CHECK, oidc } from "./config.ts";
 import { requireAdmin, requireUser, signOutEverywhere, type AppEnv } from "./auth.ts";
 import { sha256 } from "./crypto.ts";
 import { HttpError, bad, body, rateLimit, str } from "./http.ts";
 import { RELEASES_URL, updateStatus } from "./updates.ts";
 import { publish, subscribe } from "./events.ts";
+import { geocoder, placeDetails, reverse, suggest } from "./geocode.ts";
 import { USERNAME, getUser, meView, type User } from "./users.ts";
 
 export const api = new Hono<AppEnv>();
@@ -210,66 +211,23 @@ api.get("/events", (c) =>
   }),
 );
 
-// --- Address search (Photon). Done here: the page's CSP only allows its own origin and the map. ---
+// --- Address search: Google Places, or Photon (see geocode.ts) ---
 
-interface PhotonFeature {
-  geometry: { coordinates: [number, number] };
-  properties: Record<string, string | undefined>;
-}
-
-/** A category from OpenStreetMap tags, to pre-fill the form. */
-function guessCategory(key = "", value = ""): Category | null {
-  if (key === "amenity" && ["restaurant", "fast_food", "food_court", "ice_cream"].includes(value)) return "restaurant";
-  if (key === "amenity" && value === "cafe") return "cafe";
-  if (key === "amenity" && ["bar", "pub", "biergarten", "nightclub"].includes(value)) return "bar";
-  if (key === "tourism" && ["museum", "gallery"].includes(value)) return "museum";
-  if (key === "tourism" && ["hotel", "hostel", "guest_house", "motel", "apartment", "camp_site"].includes(value)) return "hotel";
-  if (key === "tourism" || key === "historic") return "sight";
-  if (key === "natural" || (key === "leisure" && ["park", "garden", "nature_reserve", "beach_resort"].includes(value))) return "nature";
-  if (key === "shop") return "shop";
-  return null;
-}
-
-function toResult(f: PhotonFeature) {
-  const p = f.properties;
-  const street = [p.housenumber, p.street].filter(Boolean).join(" ");
-  const parts = [street, p.postcode && p.city ? `${p.postcode} ${p.city}` : p.city, p.country].filter(Boolean);
-  const name = p.name || street || p.city || p.country || "";
-  return {
-    name,
-    address: parts.filter((x) => x !== name).join(", "),
-    lat: f.geometry.coordinates[1],
-    lng: f.geometry.coordinates[0],
-    category: guessCategory(p.osm_key, p.osm_value),
-    /** Whether this is a named place (a café) rather than a street or a town. */
-    poi: !!p.name && !["place", "highway", "boundary"].includes(p.osm_key ?? ""),
-  };
-}
-
-async function photon(path: string, params: Record<string, string>) {
-  if (!GEOCODER_URL) throw new HttpError(503, "Address search is switched off on this server");
-  const res = await fetch(`${GEOCODER_URL}${path}?${new URLSearchParams(params)}`, {
-    headers: { "user-agent": `Llip/${APP_VERSION}` },
-    signal: AbortSignal.timeout(8000),
-  }).catch(() => null);
-  if (!res?.ok) throw new HttpError(503, "Address search isn't answering, try again in a moment");
-  const json = (await res.json()) as { features?: PhotonFeature[] };
-  return (json.features ?? []).map(toResult);
-}
-
-const photonLang = (lang?: string) => (lang === "fr" ? "fr" : "en");
-
+/** `?near=lat,lng` biases results towards the map; `session` groups Google's autocomplete billing. */
 api.get("/geocode", async (c) => {
   rateLimit(c, "geocode", 300, 60 * 60_000);
-  const { q, lat, lng, lang } = c.req.query();
+  const { q, lat, lng, lang, session } = c.req.query();
   const query = str(q, 200);
   if (query.length < 2) return c.json([]);
-  const params: Record<string, string> = { q: query, limit: "8", lang: photonLang(lang) };
-  if (Number.isFinite(Number(lat)) && Number.isFinite(Number(lng)) && lat && lng) {
-    params.lat = String(Number(lat));
-    params.lon = String(Number(lng));
-  }
-  return c.json(await photon("/api", params));
+  const near = lat && lng && Number.isFinite(Number(lat)) && Number.isFinite(Number(lng)) ? { lat: Number(lat), lng: Number(lng) } : null;
+  return c.json(await suggest(query, lang, near, str(session, 64) || undefined));
+});
+
+/** A picked Google suggestion: its position, address, website and price level. */
+api.get("/place", async (c) => {
+  rateLimit(c, "geocode", 300, 60 * 60_000);
+  const { id, lang, session } = c.req.query();
+  return c.json(await placeDetails(str(id, 300), lang, str(session, 64) || undefined));
 });
 
 api.get("/reverse", async (c) => {
@@ -277,8 +235,7 @@ api.get("/reverse", async (c) => {
   const lat = Number(c.req.query("lat"));
   const lng = Number(c.req.query("lng"));
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw bad();
-  const [hit] = await photon("/reverse", { lat: String(lat), lon: String(lng), limit: "1", lang: photonLang(c.req.query("lang")) });
-  return c.json(hit ?? null);
+  return c.json(await reverse(lat, lng, c.req.query("lang")));
 });
 
 // --- Profile ---
@@ -357,7 +314,7 @@ api.post("/sessions/revoke-others", async (c) => {
 
 // --- Server ---
 
-api.get("/server", (c) => c.json({ oidc: oidc ? { name: oidc.name } : null, geocoder: !!GEOCODER_URL, version: APP_VERSION }));
+api.get("/server", (c) => c.json({ oidc: oidc ? { name: oidc.name } : null, geocoder, version: APP_VERSION }));
 
 /** Whether a newer release is out. `?refresh=1` skips the cache (the "Check for updates" button). */
 api.get("/updates", async (c) => {

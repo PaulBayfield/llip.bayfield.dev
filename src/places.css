@@ -651,6 +651,11 @@
 .address-result.active {
   background: var(--hover);
 }
+.geo-attribution {
+  padding: 4px 8px 0;
+  font-size: 11px;
+  color: var(--text-faint);
+}
 .address-result-text {
   display: flex;
   flex-direction: column;

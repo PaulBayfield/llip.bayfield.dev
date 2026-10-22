@@ -83,13 +83,34 @@ export interface PlaceDetail extends Place {
 }
 
 /** An address search result (Photon). */
+/** An address search result: Google Places, or Photon (OpenStreetMap). */
 export interface GeoResult {
   name: string;
   address: string;
-  lat: number;
-  lng: number;
+  /** Null for a Google suggestion until it's picked (see resolveGeo). */
+  lat: number | null;
+  lng: number | null;
   category: Category | null;
   poi: boolean;
+  placeId?: string;
+  /** From Google's place details. */
+  url?: string;
+  price?: number | null;
+  source: "google" | "photon";
+}
+
+export type Located = GeoResult & { lat: number; lng: number };
+
+/**
+ * Google bills autocomplete per session, from the first keystroke until a place is picked: one token
+ * per search box use, dropped once a suggestion is resolved.
+ */
+export const newGeoSession = () => crypto.randomUUID();
+
+/** A picked result with its position: Google suggestions are looked up (with website and price). */
+export async function resolveGeo(r: GeoResult, lang: string, session?: string): Promise<Located> {
+  if (r.lat !== null && r.lng !== null) return r as Located;
+  return api<Located>(`/app/place${query({ id: r.placeId, lang, session })}`);
 }
 
 export interface AuthConfig {
@@ -112,7 +133,8 @@ export interface UpdateStatus {
 
 export interface ServerInfo {
   oidc: { name: string } | null;
-  geocoder: boolean;
+  /** Which address search answers (Google falls back to Photon); null: none. */
+  geocoder: "google" | "photon" | null;
   version: string;
 }
 

@@ -78,5 +78,8 @@ export const CLIENT_IP_HEADER = process.env.CLIENT_IP_HEADER?.toLowerCase();
 /** How long a session lasts without being used. */
 export const SESSION_IDLE_DAYS = Number(process.env.SESSION_IDLE_DAYS ?? 30);
 
-/** Address search (Photon, OpenStreetMap data). Empty: off. */
+/** Address search with Google Places (and Geocoding for map clicks), as in Calendar. Unset: Photon only. */
+export const GOOGLE_MAPS_API_KEY = process.env.GOOGLE_MAPS_API_KEY?.trim() || null;
+
+/** Address search (Photon, OpenStreetMap data): the fallback when Google is unset or fails. Empty: off. */
 export const GEOCODER_URL = (process.env.GEOCODER_URL ?? "https://photon.komoot.io").trim().replace(/\/+$/, "") || null;

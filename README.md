@@ -85,20 +85,22 @@ flowchart TD
     DB[("PostgreSQL<br/>places · reviews · users")]
     Auth[("Authentik<br/>OIDC")]
     Tiles[("CARTO<br/>base map tiles")]
-    Photon[("Photon<br/>address search")]
+    Google[("Google Places<br/>address search")]
+    Photon[("Photon<br/>fallback search")]
 
     You -- "uses" --> Web
     Web -- "served by, calls" --> Server
     Web -- "map tiles" --> Tiles
     Server -- "stores" --> DB
     Server -- "sign-in" --> Auth
-    Server -- "geocoding" --> Photon
+    Server -- "geocoding" --> Google
+    Server -. "if Google is unset or fails" .-> Photon
 ```
 
 | Component | Description |
 |---|---|
 | [`src`](src) | The React app: the map, the places panel, search, settings. |
-| [`server`](server) | A Hono server on Node: the app's API, sign-in, address search (proxied to Photon), the GitHub release check, and the web build. |
+| [`server`](server) | A Hono server on Node: the app's API, sign-in, address search (Google Places, falling back to Photon), the GitHub release check, and the web build. |
 
 
 ## 🛠️ • Tech Stack
@@ -107,7 +109,7 @@ flowchart TD
 |---|---|
 | Frontend | [React 19](https://react.dev), TypeScript, [Vite](https://vite.dev), [MapLibre GL JS](https://maplibre.org) |
 | Map | [CARTO](https://carto.com/basemaps) Positron / Dark Matter styles, OpenStreetMap data |
-| Geocoding | [Photon](https://photon.komoot.io) (OpenStreetMap data), proxied by the server |
+| Geocoding | [Google Places API (New)](https://developers.google.com/maps/documentation/places/web-service) and Geocoding API, falling back to [Photon](https://photon.komoot.io) (OpenStreetMap data); called by the server |
 | Server | Node.js ≥ 24 (runs TypeScript directly), [Hono](https://hono.dev) |
 | Database | PostgreSQL via [postgres.js](https://github.com/porsager/postgres); [embedded-postgres](https://github.com/leinelissen/embedded-postgres) for local development |
 | Auth | OIDC (authorization code + PKCE) with Authentik |
@@ -155,7 +157,8 @@ cp server/.env.example server/.env
 | `DEV_LOGIN_USER` | No | Local development only: a "Development sign-in" button that signs in as this user without Authentik. Ignored unless `PUBLIC_URL` is `http://localhost` |
 | `SESSION_IDLE_DAYS` | No (default `30`) | Idle days before a session expires |
 | `CLIENT_IP_HEADER` | No | Header with the visitor IP from your proxy, for rate limiting (e.g. `cf-connecting-ip`) |
-| `GEOCODER_URL` | No (default `https://photon.komoot.io`) | A Photon instance for the address search; empty switches it off |
+| `GOOGLE_MAPS_API_KEY` | No | Address search with Google Maps, as in Calendar: enable **Places API (New)** and **Geocoding API** on the key. Without it, or when Google fails, Photon answers |
+| `GEOCODER_URL` | No (default `https://photon.komoot.io`) | The Photon instance used without a Google key or when Google fails; empty switches it off |
 | `UPDATE_CHECK` | No (default `true`) | Look on GitHub for a newer release, shown in **Settings → About**. `false` stops the outbound request |
 
 [`.env.example`](.env.example) → `.env` holds `POSTGRES_PASSWORD` for Docker Compose.
@@ -201,7 +204,11 @@ Right-click (or long-press) the map to add a place there.
 ## 🗺️ • Map Data
 
 - **Base maps:** CARTO's [Positron and Dark Matter](https://github.com/CartoDB/basemap-styles) vector styles, loaded straight from CARTO by the browser. Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, © [CARTO](https://carto.com/attributions).
-- **Address search:** [Photon](https://photon.komoot.io) by Komoot, through the server (`/api/app/geocode`, `/api/app/reverse`), biased towards the map centre. Results also suggest a category from the OpenStreetMap tags. Point `GEOCODER_URL` at your own Photon instance if you'd rather not use the public one.
+- **Address search, as in Calendar:** Google Places when `GOOGLE_MAPS_API_KEY` is set, otherwise [Photon](https://photon.komoot.io) by Komoot. If Google fails (quota, billing, a key not allowed for these APIs), Photon answers instead. The server makes the calls (`/api/app/geocode`, `/api/app/place`, `/api/app/reverse`), so the key never reaches the browser, and results are biased towards the map centre.
+  - Picking a Google suggestion fills in its position, address, website, price level and category. Each search is one Google autocomplete session (one billable session until a place is picked).
+  - Clicking the map fills the address with the Geocoding API (or Photon).
+  - The key can be a server key (restricted to those two APIs and your server's IP), or a website key that allows `https://llip.bayfield.dev/*`: the server sends that address as the referer.
+  - Point `GEOCODER_URL` at your own Photon instance if you'd rather not use the public one.
 
 
 ## ❤️ • Health Check
@@ -268,7 +275,8 @@ Llip also relies on:
 |---|---|
 | [MapLibre GL JS](https://maplibre.org) | The map and the globe |
 | [CARTO](https://carto.com/basemaps) & [OpenStreetMap](https://www.openstreetmap.org) | Base maps and map data |
-| [Photon](https://photon.komoot.io) | Address search |
+| [Google Maps Platform](https://developers.google.com/maps) | Address search and place details |
+| [Photon](https://photon.komoot.io) | Address search without Google |
 | [Lucide](https://lucide.dev) | Icons |
 | [Rosé Pine](https://rosepinetheme.com) | The Rosé Pine and Rosé Pine Dawn themes |
 

@@ -2,7 +2,7 @@
 // reviews, or the form to add or edit one. Toggled with "." or the button at the end of the toolbar.
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { api, query as qs, type GeoResult, type Place, type PlaceDetail } from "../lib/api";
+import { api, newGeoSession, query as qs, resolveGeo, type GeoResult, type Located, type Place, type PlaceDetail } from "../lib/api";
 import { distance, useApp, type Draft } from "../lib/app";
 import { invalidate, useApi } from "../lib/hooks";
 import { useSettings } from "../lib/settings";
@@ -522,7 +522,7 @@ function PlaceForm({ draft }: { draft: Draft }) {
           }
         }}
       >
-        {server?.geocoder !== false && (
+        {(!server || server.geocoder !== null) && (
           <section className="panel-section">
             <AddressSearch
               lang={lang}
@@ -533,6 +533,8 @@ function PlaceForm({ draft }: { draft: Draft }) {
                   address: r.address || draft.address,
                   name: draft.name || (r.poi ? r.name : ""),
                   category: draft.category === "other" && r.category ? r.category : draft.category,
+                  url: draft.url || r.url || "",
+                  price: draft.price ?? r.price ?? null,
                 });
                 map?.flyTo(r.lng, r.lat, 16);
               }}
@@ -614,9 +616,11 @@ function PlaceForm({ draft }: { draft: Draft }) {
   );
 }
 
-/** Search box with results from the server's geocoder, biased towards the map centre. */
-function AddressSearch({ onPick, lang }: { onPick: (r: GeoResult) => void; lang: string }) {
+/** Search box with results from the server's geocoder (Google or Photon), biased towards the map centre. */
+function AddressSearch({ onPick, lang }: { onPick: (r: Located) => void; lang: string }) {
   const { t } = useSettings();
+  const toast = useToast();
+  const session = useRef(newGeoSession());
   const { map } = useApp();
   const [q, setQ] = useState("");
   const [results, setResults] = useState<GeoResult[] | null>(null);
@@ -635,7 +639,7 @@ function AddressSearch({ onPick, lang }: { onPick: (r: GeoResult) => void; lang:
       setLoading(true);
       const c = map?.center();
       try {
-        const r = await api<GeoResult[]>(`/app/geocode${qs({ q: query, lat: c?.lat.toFixed(4), lng: c?.lng.toFixed(4), lang })}`);
+        const r = await api<GeoResult[]>(`/app/geocode${qs({ q: query, lat: c?.lat.toFixed(4), lng: c?.lng.toFixed(4), lang, session: session.current })}`);
         if (n === seq.current) {
           setResults(r);
           setActive(0);
@@ -649,10 +653,18 @@ function AddressSearch({ onPick, lang }: { onPick: (r: GeoResult) => void; lang:
     return () => window.clearTimeout(timer);
   }, [q, map, lang]);
 
-  const pick = (r: GeoResult) => {
-    onPick(r);
-    setQ("");
-    setResults(null);
+  const pick = async (r: GeoResult) => {
+    setLoading(true);
+    try {
+      onPick(await resolveGeo(r, lang, session.current));
+      setQ("");
+      setResults(null);
+      session.current = newGeoSession();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -668,7 +680,7 @@ function AddressSearch({ onPick, lang }: { onPick: (r: GeoResult) => void; lang:
             if (!results?.length) return;
             if (e.key === "ArrowDown") setActive((i) => Math.min(results.length - 1, i + 1));
             else if (e.key === "ArrowUp") setActive((i) => Math.max(0, i - 1));
-            else if (e.key === "Enter") pick(results[active]);
+            else if (e.key === "Enter") void pick(results[active]);
             else if (e.key === "Escape") setResults(null);
             else return;
             e.preventDefault();
@@ -683,7 +695,7 @@ function AddressSearch({ onPick, lang }: { onPick: (r: GeoResult) => void; lang:
         <div className="address-results">
           {results.length === 0 && <p className="muted small">{t("noResults")}</p>}
           {results.map((r, i) => (
-            <button key={`${r.lat},${r.lng},${i}`} type="button" className={`address-result${i === active ? " active" : ""}`} onMouseEnter={() => setActive(i)} onClick={() => pick(r)}>
+            <button key={r.placeId ?? `${r.lat},${r.lng},${i}`} type="button" className={`address-result${i === active ? " active" : ""}`} onMouseEnter={() => setActive(i)} onClick={() => void pick(r)}>
               {r.category ? <CategoryIcon category={r.category} size={14} /> : <MapPin size={14} />}
               <span className="address-result-text">
                 <span>{r.name}</span>
@@ -691,6 +703,8 @@ function AddressSearch({ onPick, lang }: { onPick: (r: GeoResult) => void; lang:
               </span>
             </button>
           ))}
+          {/* Google's terms: say where suggestions come from when they're not shown on a Google map. */}
+          {results.length > 0 && <span className="geo-attribution">{results[0].source === "google" ? t("byGoogle") : t("byOsm")}</span>}
         </div>
       )}
     </div>

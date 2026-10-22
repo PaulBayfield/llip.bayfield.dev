@@ -181,7 +181,7 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
   /** Clicking the map while adding: fill the address from the spot, unless one was typed. */
   const moveDraft = (lng: number, lat: number) => {
     setDraftState((d) => (d ? { ...d, lng, lat } : d));
-    if (server?.geocoder === false) return;
+    if (server && server.geocoder === null) return;
     void api<GeoResult | null>(`/app/reverse?lat=${lat}&lng=${lng}&lang=${lang}`)
       .then((hit) => {
         if (!hit) return;
