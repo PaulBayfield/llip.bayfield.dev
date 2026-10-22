@@ -10,7 +10,7 @@
     "server": "npm --prefix server run dev"
   },
   "dependencies": {
-    "maplibre-gl": "^5.0.0",
+    "maplibre-gl": "^6.4.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

@@ -2,8 +2,10 @@
 // Places are one clustered GeoJSON source: a coloured disc per place with its category icon.
 
 import { useEffect, useRef, useState } from "react";
-import maplibregl, { type GeoJSONSource, type MapMouseEvent } from "maplibre-gl";
+import * as maplibregl from "maplibre-gl";
+import type { GeoJSONSource, MapMouseEvent } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import type { FeatureCollection, Point } from "geojson";
 import type { Category, Place } from "../lib/api";
 import type { MapApi } from "../lib/app";
@@ -20,6 +22,9 @@ const FONT = ["Montserrat SemiBold", "Open Sans Bold", "Noto Sans Regular"];
 const ACCENT = "#e2704a";
 const VIEW_KEY = "llip.view";
 const ICON_PX = 32;
+
+// MapLibre v6 can't find its worker inside a bundle, so point it at Vite's copy.
+maplibregl.setWorkerUrl(workerUrl);
 
 /** Category icons, rasterised once and added to every style the map loads. */
 const icons: Promise<[Category, ImageData][]> = Promise.all(CATEGORIES.map(async (c) => [c, await categoryImage(c, ICON_PX)] as [Category, ImageData]));
@@ -74,9 +79,9 @@ export function MapView({ places, selected, onSelect, draft, onDraftMove, onCont
 
     // Every style (first load, theme change) gets the places layers again.
     m.on("style.load", () => install(m));
-    m.on("styleimagemissing", (e) => {
-      const hit = iconCache?.find(([c]) => `cat-${c}` === e.id);
-      if (hit && !m.hasImage(e.id)) m.addImage(e.id, hit[1], { pixelRatio: 2 });
+    m.setMissingStyleImageResolver(async (id) => {
+      const hit = (iconCache ?? (await icons)).find(([c]) => `cat-${c}` === id);
+      if (hit && !m.hasImage(id)) m.addImage(id, hit[1], { pixelRatio: 2 });
     });
 
     let saveTimer: number | undefined;
