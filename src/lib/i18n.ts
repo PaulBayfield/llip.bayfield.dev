@@ -203,6 +203,8 @@ const en = {
   minutesAgo: "{n} min ago",
   hoursAgo: "{n} h ago",
   daysAgo: "{n} days ago",
+  liveAdded: "{name} added {place}",
+  liveReviewed: "{name} rated {place}",
 };
 
 export type StringKey = keyof typeof en;
@@ -403,6 +405,8 @@ const fr: Record<StringKey, string> = {
   minutesAgo: "il y a {n} min",
   hoursAgo: "il y a {n} h",
   daysAgo: "il y a {n} jours",
+  liveAdded: "{name} a ajouté {place}",
+  liveReviewed: "{name} a noté {place}",
 };
 
 export type Lang = "en" | "fr";

@@ -170,6 +170,17 @@ function PlaceDetails({ id }: { id: string }) {
   const toast = useToast();
   const req = useApi<PlaceDetail>(`/app/places/${id}`);
   const [deleting, setDeleting] = useState(false);
+
+  // Someone else reviewed or edited this place: show it at once.
+  useEffect(() => {
+    const onChange = (e: Event) => {
+      if ((e as CustomEvent<{ placeId: string }>).detail.placeId !== id) return;
+      invalidate(`/app/places/${id}`);
+      req.reload();
+    };
+    window.addEventListener("llip:change", onChange);
+    return () => window.removeEventListener("llip:change", onChange);
+  }, [id, req.reload]);
   // Shown at once from the list while the reviews load.
   const summary = places?.find((p) => p.id === id);
   const place: Place | undefined = req.data?.id === id ? req.data : summary;

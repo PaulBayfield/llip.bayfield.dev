@@ -55,6 +55,7 @@ Key features:
 - **Places:** name, category (restaurant, café, bar, sight, museum, nature, shop, stay, other), address and link. Add one with the address search, a click or a right-click on the map; drag the pin to adjust. Their author (or an admin) can edit or delete them
 - **Ratings and comments:** one review per person and place, 1 to 5 stars with an optional comment. Places show the average and everyone's reviews
 - **Lists and filters:** all places, the ones you added, the ones you haven't rated yet, the top rated (4 stars and up), and per category. The side panel lists the places in view (or everywhere), sorted by date, rating, name or distance
+- **Live:** whatever a friend adds, edits, deletes or rates shows up at once on every open screen, with a notice when someone adds or rates a place (Server-Sent Events over PostgreSQL `LISTEN/NOTIFY`)
 - **Shareable links:** `/p/<id>` opens a place
 - **Search** (`Ctrl+K`): places, categories, addresses (and add the result as a new place), settings
 - **Sign in with Authentik** (OIDC) only: no Llip passwords; MFA is Authentik's job. See and sign out your devices

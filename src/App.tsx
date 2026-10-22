@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, type GeoResult, type Me, type Place, type ServerInfo } from "./lib/api";
 import { AppContext, densest, matches, type AppContextValue, type Draft, type ListFilter, type MapApi, type SettingsPage } from "./lib/app";
 import { MOBILE_QUERY, invalidate, useApi, useMediaQuery } from "./lib/hooks";
 import { useRouter } from "./lib/router";
 import { SettingsProvider, useSettings } from "./lib/settings";
-import { ToastProvider } from "./components/common";
+import { ToastProvider, useToast } from "./components/common";
 import { Sidebar } from "./components/Sidebar";
 import { SignIn } from "./components/SignIn";
 import { SettingsDialog } from "./components/SettingsDialog";
@@ -93,6 +93,35 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
   const list: ListFilter = (["mine", "unrated", "top"] as const).find((l) => l === router.query.filter) ?? "all";
   const visible = useMemo(() => (placesReq.data ?? []).filter((p) => matches(p, me, category, list)), [placesReq.data, me, category, list]);
 
+  // Live updates: whatever anyone adds, edits or rates shows up on every open screen.
+  const toast = useToast();
+  const live = useRef({ reload: placesReq.reload, place: r.place, me: me.id, t, toast, close: () => {} });
+  live.current = { ...live.current, reload: placesReq.reload, place: r.place, me: me.id, t, toast };
+  useEffect(() => {
+    let connected = false;
+    const es = new EventSource("/api/app/events");
+    // After a reconnection, catch up on what was missed while offline.
+    es.addEventListener("ready", () => {
+      if (connected) {
+        invalidate("/app/places");
+        live.current.reload();
+      }
+      connected = true;
+    });
+    es.addEventListener("change", (e) => {
+      const change = JSON.parse((e as MessageEvent<string>).data) as LiveChange;
+      const { reload, place, me, t, toast, close } = live.current;
+      invalidate("/app/places");
+      reload();
+      window.dispatchEvent(new CustomEvent<LiveChange>("llip:change", { detail: change }));
+      if (change.kind === "place" && change.action === "deleted" && change.placeId === place) close();
+      if (change.by === me) return;
+      if (change.kind === "place" && change.action === "created") toast(t("liveAdded", { name: change.byName, place: change.name }));
+      else if (change.kind === "review" && change.action === "created") toast(t("liveReviewed", { name: change.byName, place: change.name }));
+    });
+    return () => es.close();
+  }, []);
+
   // On opening, show where most places are (unless a shared link points at one place).
   const [centered, setCentered] = useState(false);
   useEffect(() => {
@@ -132,6 +161,8 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
     setFlewTo(id);
     router.navigate(id ? { name: "map", place: id } : { name: "map" });
   };
+  // Someone deleted the place on screen: back to the list.
+  live.current.close = () => openPlace(null);
 
   /** Clicking the map while adding: fill the address from the spot, unless one was typed. */
   const moveDraft = (lng: number, lat: number) => {
@@ -281,6 +312,16 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
       {settingsPage && <SettingsDialog page={settingsPage} onClose={() => setSettingsPage(null)} />}
     </AppContext.Provider>
   );
+}
+
+/** A change someone made, pushed by the server (see server/src/events.ts). */
+export interface LiveChange {
+  kind: "place" | "review";
+  action: "created" | "updated" | "deleted";
+  placeId: string;
+  name: string;
+  by: string;
+  byName: string;
 }
 
 /** Addresses filled in from a map click (replaced by the next click, unlike typed ones). */

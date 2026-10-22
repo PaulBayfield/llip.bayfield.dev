@@ -1,12 +1,14 @@
 // The app's API for a signed-in user (cookie session).
 
 import { Hono } from "hono";
+import { streamSSE } from "hono/streaming";
 import { sql, CATEGORIES, type Category } from "./db.ts";
 import { APP_VERSION, GEOCODER_URL, UPDATE_CHECK, oidc } from "./config.ts";
 import { requireAdmin, requireUser, signOutEverywhere, type AppEnv } from "./auth.ts";
 import { sha256 } from "./crypto.ts";
 import { HttpError, bad, body, rateLimit, str } from "./http.ts";
 import { RELEASES_URL, updateStatus } from "./updates.ts";
+import { publish, subscribe } from "./events.ts";
 import { USERNAME, getUser, meView, type User } from "./users.ts";
 
 export const api = new Hono<AppEnv>();
@@ -93,6 +95,7 @@ api.post("/places", async (c) => {
     if (rating) await tx`INSERT INTO reviews (place_id, user_id, rating, comment) VALUES (${id}, ${user.id}, ${rating}, ${str(b.comment, 4000)})`;
     return id;
   });
+  await publish(user, { kind: "place", action: "created", placeId: id, name: place.name as string });
   return c.json(await getPlace(id, user.id), 201);
 });
 
@@ -102,13 +105,16 @@ api.patch("/places/:id", async (c) => {
   await assertCanEdit(id, user);
   const patch = parsePlace(await body(c), true);
   if (Object.keys(patch).length) await sql`UPDATE places SET ${sql(patch)}, updated_at = now() WHERE id = ${id}`;
-  return c.json(await getPlace(id, user.id));
+  const updated = await getPlace(id, user.id);
+  await publish(user, { kind: "place", action: "updated", placeId: id, name: updated.name });
+  return c.json(updated);
 });
 
 api.delete("/places/:id", async (c) => {
   const id = c.req.param("id");
   await assertCanEdit(id, c.get("user"));
-  await sql`DELETE FROM places WHERE id = ${id}`;
+  const [gone] = await sql<{ name: string }[]>`DELETE FROM places WHERE id = ${id} RETURNING name`;
+  if (gone) await publish(c.get("user"), { kind: "place", action: "deleted", placeId: id, name: gone.name });
   return c.json({ ok: true });
 });
 
@@ -127,20 +133,45 @@ api.put("/places/:id/review", async (c) => {
   const b = await body(c);
   const rating = parseRating(b.rating);
   const comment = str(b.comment, 4000);
-  const [exists] = await sql`SELECT 1 FROM places WHERE id = ${id}`;
+  const [exists] = await sql<{ name: string }[]>`SELECT name FROM places WHERE id = ${id}`;
   if (!exists) throw new HttpError(404, "This place doesn't exist anymore");
-  await sql`
+  const [{ inserted }] = await sql<{ inserted: boolean }[]>`
     INSERT INTO reviews (place_id, user_id, rating, comment) VALUES (${id}, ${user.id}, ${rating}, ${comment})
-    ON CONFLICT (place_id, user_id) DO UPDATE SET rating = excluded.rating, comment = excluded.comment, updated_at = now()`;
+    ON CONFLICT (place_id, user_id) DO UPDATE SET rating = excluded.rating, comment = excluded.comment, updated_at = now()
+    RETURNING (xmax = 0) AS inserted`;
+  await publish(user, { kind: "review", action: inserted ? "created" : "updated", placeId: id, name: exists.name });
   return c.json({ ok: true });
 });
 
 api.delete("/places/:id/review", async (c) => {
   const id = c.req.param("id");
   if (!isId(id)) throw new HttpError(404, "Not found");
-  await sql`DELETE FROM reviews WHERE place_id = ${id} AND user_id = ${c.get("user").id}`;
+  const [gone] = await sql<{ name: string }[]>`
+    DELETE FROM reviews r USING places p
+    WHERE r.place_id = ${id} AND r.user_id = ${c.get("user").id} AND p.id = r.place_id
+    RETURNING p.name`;
+  if (gone) await publish(c.get("user"), { kind: "review", action: "deleted", placeId: id, name: gone.name });
   return c.json({ ok: true });
 });
+
+// --- Live updates (Server-Sent Events) ---
+
+/** Every change to places and reviews, as they happen. The browser reconnects on its own. */
+api.get("/events", (c) =>
+  streamSSE(c, async (stream) => {
+    let unsubscribe = () => {};
+    const closed = new Promise<void>((resolve) => stream.onAbort(resolve));
+    unsubscribe = subscribe((change) => void stream.writeSSE({ event: "change", data: JSON.stringify(change) }).catch(() => {}));
+    await stream.writeSSE({ event: "ready", data: "" });
+    // Proxies (Cloudflare) close connections that stay silent too long.
+    while (!stream.aborted && !stream.closed) {
+      await Promise.race([stream.sleep(25_000), closed]);
+      if (stream.aborted || stream.closed) break;
+      await stream.writeSSE({ event: "ping", data: "" }).catch(() => {});
+    }
+    unsubscribe();
+  }),
+);
 
 // --- Address search (Photon). Done here: the page's CSP only allows its own origin and the map. ---
 
