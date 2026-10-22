@@ -8,14 +8,19 @@ import { invalidate, useApi } from "../lib/hooks";
 import { useSettings } from "../lib/settings";
 import { CATEGORIES, CATEGORY_COLORS, CategoryBadge, CategoryIcon, categoryLabel, categoryName } from "./categories";
 import { Avatar, ConfirmDialog, Dropdown, Spinner, useToast } from "./common";
-import { Bookmark, ChevronLeft, Copy, ExternalLink, LinkIcon, MapPin, MoreHorizontal, Navigation, Pencil, Plus, Search, Trash, X } from "./icons";
+import { Bookmark, ChevronLeft, Copy, ExternalLink, LinkIcon, MapPin, MoreHorizontal, Navigation, PanelRight, Pencil, Plus, PopOut, Search, Trash, X } from "./icons";
 import { StarInput, Stars } from "./Stars";
 import { SaveButton } from "./SavedPage";
 import { PRICED, PRICES, PricePicker, PriceTag, priceLabel, priceSymbol } from "./Price";
 
-export function PlacePanel() {
+/** `details`: the open place shows here; false when it's in the popup on the map instead. */
+export function PlacePanel({ details }: { details: boolean }) {
   const { route, draft } = useApp();
-  return <aside className="panel place-panel">{draft ? <PlaceForm draft={draft} /> : route.place ? <PlaceDetails id={route.place} /> : <PlaceList />}</aside>;
+  return (
+    <aside className="panel place-panel">
+      {draft ? <PlaceForm draft={draft} /> : route.place && details ? <PlaceDetails key={route.place} id={route.place} variant="panel" /> : <PlaceList />}
+    </aside>
+  );
 }
 
 function CloseButton() {
@@ -193,8 +198,8 @@ function inBounds(p: { lat: number; lng: number }, b: { west: number; south: num
 
 // --- One place ---
 
-function PlaceDetails({ id }: { id: string }) {
-  const { t, f } = useSettings();
+export function PlaceDetails({ id, variant }: { id: string; variant: "popover" | "panel" }) {
+  const { t, f, update } = useSettings();
   const { me, openPlace, startDraft, reloadPlaces, map, places } = useApp();
   const toast = useToast();
   const req = useApi<PlaceDetail>(`/app/places/${id}`);
@@ -223,13 +228,22 @@ function PlaceDetails({ id }: { id: string }) {
   if (!place) {
     return (
       <>
-        <div className="panel-header">
-          <button className="icon-button" aria-label={t("places")} onClick={() => openPlace(null)}>
-            <ChevronLeft />
-          </button>
-          <div className="toolbar-spacer" />
-          <CloseButton />
-        </div>
+        {variant === "popover" ? (
+          <div className="popover-header">
+            <div className="toolbar-spacer" />
+            <button className="icon-button" aria-label={t("close")} title={`${t("close")} (Esc)`} onClick={() => openPlace(null)}>
+              <X />
+            </button>
+          </div>
+        ) : (
+          <div className="panel-header">
+            <button className="icon-button" aria-label={t("places")} onClick={() => openPlace(null)}>
+              <ChevronLeft />
+            </button>
+            <div className="toolbar-spacer" />
+            <CloseButton />
+          </div>
+        )}
         <div className="panel-body">{req.error ? <p className="error-text">{req.error}</p> : <div className="skeleton" style={{ height: 200, marginTop: 12 }} />}</div>
       </>
     );
@@ -241,10 +255,12 @@ function PlaceDetails({ id }: { id: string }) {
 
   return (
     <>
-      <div className="panel-header">
-        <button className="icon-button" aria-label={t("places")} title={t("places")} onClick={() => openPlace(null)}>
-          <ChevronLeft />
-        </button>
+      <div className={variant === "popover" ? "popover-header" : "panel-header"}>
+        {variant === "panel" && (
+          <button className="icon-button" aria-label={t("places")} title={t("places")} onClick={() => openPlace(null)}>
+            <ChevronLeft />
+          </button>
+        )}
         <span className="panel-label">{t(categoryName(place.category))}</span>
         <div className="toolbar-spacer" />
         <Dropdown
@@ -292,7 +308,23 @@ function PlaceDetails({ id }: { id: string }) {
             </>
           )}
         </Dropdown>
-        <CloseButton />
+        {variant === "popover" ? (
+          <>
+            <button className="icon-button" title={t("openInPanel")} aria-label={t("openInPanel")} onClick={() => update({ placeDetails: "panel", panel: true })}>
+              <PanelRight />
+            </button>
+            <button className="icon-button" aria-label={t("close")} title={`${t("close")} (Esc)`} onClick={() => openPlace(null)}>
+              <X />
+            </button>
+          </>
+        ) : (
+          <>
+            <button className="icon-button" title={t("openAsPopup")} aria-label={t("openAsPopup")} onClick={() => update({ placeDetails: "popover" })}>
+              <PopOut />
+            </button>
+            <CloseButton />
+          </>
+        )}
       </div>
       <div className="panel-body place-details">
         <section className="panel-section place-head">

@@ -131,6 +131,12 @@ export function PreferencesPage() {
             ["en", "English"],
           ])}
         </Row>
+        <Row label={t("placeDetails")}>
+          {select("placeDetails", [
+            ["popover", t("popup")],
+            ["panel", t("sidePanel")],
+          ])}
+        </Row>
         <Row label={t("globe")} hint={t("globeHint")}>
           <Switch checked={settings.globe} onChange={(globe) => update({ globe })} label={t("globe")} />
         </Row>

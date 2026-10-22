@@ -34,6 +34,10 @@ export interface MapApi {
   bounds: () => { west: number; south: number; east: number; north: number } | null;
   /** Calls `fn` whenever the map stops moving; returns the unsubscribe. */
   onMove: (fn: () => void) => () => void;
+  /** Where a point is on screen (viewport pixels), for the popup next to a place. */
+  project: (lng: number, lat: number) => { x: number; y: number };
+  /** Calls `fn` on every frame the map moves or resizes; returns the unsubscribe. */
+  onRender: (fn: () => void) => () => void;
 }
 
 export interface AppContextValue {

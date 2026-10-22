@@ -45,17 +45,19 @@ interface Props {
   onDraftMove: (lng: number, lat: number) => void;
   onContextMenu: (at: { lng: number; lat: number; x: number; y: number }) => void;
   onReady: (api: MapApi) => void;
+  /** Popup mode: a click on the empty map closes the place, as a click outside Calendar's popup does. */
+  closeOnEmptyClick?: boolean;
 }
 
-export function MapView({ places, selected, onSelect, draft, onDraftMove, onContextMenu, onReady }: Props) {
+export function MapView({ places, selected, onSelect, draft, onDraftMove, onContextMenu, onReady, closeOnEmptyClick }: Props) {
   const { dark, settings, t } = useSettings();
   const toast = useToast();
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<maplibregl.Map | null>(null);
   const [bearing, setBearing] = useState(0);
   // The handlers below are attached once; they read the latest props through this.
-  const latest = useRef({ places, selected, onSelect, draft, onDraftMove, onContextMenu, globe: settings.globe, dark });
-  latest.current = { places, selected, onSelect, draft, onDraftMove, onContextMenu, globe: settings.globe, dark };
+  const latest = useRef({ places, selected, onSelect, draft, onDraftMove, onContextMenu, closeOnEmptyClick, globe: settings.globe, dark });
+  latest.current = { places, selected, onSelect, draft, onDraftMove, onContextMenu, closeOnEmptyClick, globe: settings.globe, dark };
 
   // --- Create the map once ---
   useEffect(() => {
@@ -108,6 +110,7 @@ export function MapView({ places, selected, onSelect, draft, onDraftMove, onCont
       }
       const place = hits.find((h) => h.layer.id === "places");
       if (place) onSelect(String(place.properties.id));
+      else if (latest.current.closeOnEmptyClick && hits.length === 0 && latest.current.selected) onSelect(null);
     });
     m.on("contextmenu", (e) => {
       e.preventDefault();
@@ -136,6 +139,19 @@ export function MapView({ places, selected, onSelect, draft, onDraftMove, onCont
       onMove: (fn) => {
         m.on("moveend", fn);
         return () => void m.off("moveend", fn);
+      },
+      project: (lng, lat) => {
+        const p = m.project([lng, lat]);
+        const box = m.getContainer().getBoundingClientRect();
+        return { x: box.left + p.x, y: box.top + p.y };
+      },
+      onRender: (fn) => {
+        m.on("move", fn);
+        m.on("resize", fn);
+        return () => {
+          m.off("move", fn);
+          m.off("resize", fn);
+        };
       },
     });
 

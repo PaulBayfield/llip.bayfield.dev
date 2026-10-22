@@ -288,3 +288,9 @@ export const Bookmark = (p: P & { filled?: boolean }) => (
   </Icon>
 );
 export const CircleCheck = (p: P) => <Icon {...p}><circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" /></Icon>;
+export const PopOut = (p: P) => (
+  <Icon {...p}>
+    <path d="M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4" />
+    <rect x="12" y="13" width="10" height="7" rx="2" />
+  </Icon>
+);

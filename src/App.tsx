@@ -12,7 +12,8 @@ import { SearchDialog } from "./components/SearchDialog";
 import { SavedPage } from "./components/SavedPage";
 import { Toolbar } from "./components/Toolbar";
 import { MapView } from "./components/MapView";
-import { PlacePanel } from "./components/PlacePanel";
+import { PlaceDetails, PlacePanel } from "./components/PlacePanel";
+import { PlacePopover } from "./components/PlacePopover";
 import { categoryLabel, isCategory } from "./components/categories";
 import { Dropdown as Floating } from "./components/pickers";
 import { Plus } from "./components/icons";
@@ -150,20 +151,30 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
   }, [r]);
 
   const sidebarVisible = mobile ? drawer : settings.sidebar;
-  const panelVisible = !!draft || (r.name === "map" && (mobile ? mobilePanel || !!r.place : settings.panel));
+  // As in Calendar: the open place shows in a popup on the map, or in the side panel (which then
+  // opens for it even when hidden).
+  const inPopover = r.name === "map" && !!r.place && !draft && settings.placeDetails === "popover";
+  const inPanel = r.name === "map" && !!r.place && !inPopover;
+  const popoverPlace = inPopover ? placesReq.data?.find((p) => p.id === r.place) : undefined;
+  const panelVisible = !!draft || (r.name === "map" && (mobile ? mobilePanel || inPanel : settings.panel || inPanel));
   const toggleSidebar = () => (mobile ? setDrawer((d) => !d) : update({ sidebar: !settings.sidebar }));
   const togglePanel = () => {
     if (draft) return setDraftState(null);
     if (mobile) {
-      if (r.place) router.navigate({ name: "map" });
+      if (inPanel) router.navigate({ name: "map" });
       setMobilePanel((p) => !p);
-    } else update({ panel: !settings.panel });
+    } else {
+      // Closing the panel closes the place it shows, as in Calendar.
+      if (panelVisible && inPanel) router.navigate({ name: "map" });
+      update({ panel: !panelVisible });
+    }
   };
   const openPlace = (id: string | null) => {
     setDraftState(null);
     setFlewTo(id);
     router.navigate(id ? { name: "map", place: id } : { name: "map" });
   };
+  const closePlace = useCallback(() => router.navigate({ name: "map" }), [router.navigate]);
   // Someone deleted the place on screen: back to the list.
   live.current.close = () => openPlace(null);
 
@@ -322,13 +333,19 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
               onDraftMove={moveDraft}
               onContextMenu={setMenu}
               onReady={setMap}
+              closeOnEmptyClick={settings.placeDetails === "popover"}
             />
             {draft && draft.lat === null && <div className="map-hint">{t("pickOnMap")}</div>}
             {r.name === "saved" && <SavedPage />}
             {menu && <MapMenu at={menu} onClose={() => setMenu(null)} onAdd={() => startDraft({ lat: menu.lat, lng: menu.lng })} onReverse={moveDraft} />}
           </div>
         </main>
-        {panelVisible && <PlacePanel />}
+        {panelVisible && <PlacePanel details={!inPopover} />}
+        {popoverPlace && (
+          <PlacePopover lng={popoverPlace.lng} lat={popoverPlace.lat} onClose={closePlace}>
+            <PlaceDetails key={popoverPlace.id} id={popoverPlace.id} variant="popover" />
+          </PlacePopover>
+        )}
       </div>
       {searchOpen && <SearchDialog onClose={() => setSearchOpen(false)} />}
       {settingsPage && <SettingsDialog page={settingsPage} onClose={() => setSettingsPage(null)} />}

@@ -12,6 +12,8 @@ export interface Settings {
   sidebarWidth: number;
   /** The place panel on the right. */
   panel: boolean;
+  /** A place's details: a popup next to it on the map, or in the side panel (as Calendar's events). */
+  placeDetails: "popover" | "panel";
   /** Globe projection when zoomed out (as on maps.bayfield.dev), or a flat map. */
   globe: boolean;
 }
@@ -24,6 +26,7 @@ const DEFAULTS: Settings = {
   sidebar: true,
   sidebarWidth: 248,
   panel: true,
+  placeDetails: "popover",
   globe: true,
 };
 
