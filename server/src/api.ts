@@ -18,7 +18,7 @@ api.use("*", requireUser);
 
 /** Every place with its average rating, review count and the user's own rating. */
 const PLACE_COLUMNS = (userId: string) => sql`
-  p.id::text AS id, p.name, p.category, p.lat, p.lng, p.address, p.url,
+  p.id::text AS id, p.name, p.category, p.lat, p.lng, p.address, p.url, p.price,
   p.created_by, coalesce(nullif(u.name, ''), u.id) AS created_by_name, p.created_at, p.updated_at,
   (SELECT round(avg(r.rating)::numeric, 2)::float FROM reviews r WHERE r.place_id = p.id) AS rating,
   (SELECT count(*)::int FROM reviews r WHERE r.place_id = p.id) AS review_count,
@@ -44,6 +44,12 @@ function parsePlace(b: Record<string, unknown>, partial: boolean) {
     out.lng = lng;
   }
   if (b.address !== undefined) out.address = str(b.address, 300);
+  if (b.price !== undefined) {
+    // 1 (€) to 4 (€€€€), as on Google Maps; null when unknown.
+    const price = b.price === null || b.price === "" ? null : Number(b.price);
+    if (price !== null && !(Number.isInteger(price) && price >= 1 && price <= 4)) throw bad("Price goes from € to €€€€");
+    out.price = price;
+  }
   if (b.url !== undefined) {
     const url = str(b.url, 500);
     if (url && !/^https?:\/\/\S+$/i.test(url)) throw bad("The link should start with http:// or https://");
@@ -281,7 +287,7 @@ api.post("/profile/delete-account", async (c) => {
 /** Every place and review, as GeoJSON (Settings → Data). */
 api.get("/export", async (c) => {
   const places = await sql<Record<string, unknown>[]>`
-    SELECT p.id::text AS id, p.name, p.category, p.lat, p.lng, p.address, p.url, p.created_by, p.created_at,
+    SELECT p.id::text AS id, p.name, p.category, p.lat, p.lng, p.address, p.url, p.price, p.created_by, p.created_at,
            coalesce(json_agg(json_build_object('user', r.user_id, 'rating', r.rating, 'comment', r.comment, 'updatedAt', r.updated_at))
                     FILTER (WHERE r.user_id IS NOT NULL), '[]') AS reviews
     FROM places p LEFT JOIN reviews r ON r.place_id = p.id

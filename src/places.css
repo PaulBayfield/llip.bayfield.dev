@@ -220,6 +220,53 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* ---------- Price (€ to €€€€) ---------- */
+
+.price-tag {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.place-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.place-meta .price-tag {
+  font-size: 13px;
+}
+.price-picker,
+.price-filter {
+  display: flex;
+  gap: 6px;
+}
+.price-option {
+  height: 28px;
+  min-width: 44px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+.price-option:hover {
+  background: var(--hover);
+}
+.price-option.active {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}
+.price-filter .price-option {
+  flex: 1;
+  height: 26px;
+  min-width: 0;
+}
+
 /* ---------- Place panel ---------- */
 
 .place-panel {

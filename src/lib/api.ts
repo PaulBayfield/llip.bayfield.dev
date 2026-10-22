@@ -52,6 +52,8 @@ export interface Place {
   lng: number;
   address: string;
   url: string;
+  /** 1 (€) to 4 (€€€€), as on Google Maps; null when unknown. */
+  price: number | null;
   /** Null once its author deleted their account. */
   createdBy: string | null;
   createdByName: string | null;

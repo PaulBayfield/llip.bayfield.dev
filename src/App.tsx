@@ -62,6 +62,7 @@ const emptyDraft = (patch?: Partial<Draft>): Draft => ({
   lng: null,
   address: "",
   url: "",
+  price: null,
   rating: 0,
   comment: "",
   ...patch,

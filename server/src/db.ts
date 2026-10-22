@@ -85,6 +85,9 @@ const MIGRATIONS: string[] = [
   ALTER TABLE reviews ALTER COLUMN rating TYPE real;
   ALTER TABLE reviews ADD CONSTRAINT reviews_rating_check CHECK (rating BETWEEN 0.5 AND 5 AND rating * 2 = round(rating * 2));
   `,
+  /* 3: price level, as on Google Maps: 1 (€) to 4 (€€€€), or unknown */ `
+  ALTER TABLE places ADD COLUMN price smallint CHECK (price BETWEEN 1 AND 4);
+  `,
 ];
 
 export async function migrate() {

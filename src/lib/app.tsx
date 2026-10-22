@@ -19,6 +19,7 @@ export interface Draft {
   lng: number | null;
   address: string;
   url: string;
+  price: number | null;
   rating: number;
   comment: string;
 }

@@ -10,6 +10,7 @@ import { CATEGORIES, CATEGORY_COLORS, CategoryBadge, CategoryIcon, categoryLabel
 import { Avatar, ConfirmDialog, Dropdown, Spinner, useToast } from "./common";
 import { ChevronLeft, Copy, ExternalLink, LinkIcon, MapPin, MoreHorizontal, Navigation, Pencil, Plus, Search, Trash, X } from "./icons";
 import { StarInput, Stars } from "./Stars";
+import { PRICED, PRICES, PricePicker, PriceTag, priceLabel, priceSymbol } from "./Price";
 
 export function PlacePanel() {
   const { route, draft } = useApp();
@@ -49,6 +50,8 @@ function PlaceList() {
   const [search, setSearch] = useState("");
   const [inView, setInView] = useState(true);
   const [sort, setSort] = useState<Sort>("recent");
+  // Price levels to keep (none: every place, priced or not).
+  const [prices, setPrices] = useState<number[]>([]);
   const [, setTick] = useState(0);
 
   // Refilter when the map moves (in view, distance to the centre).
@@ -59,7 +62,9 @@ function PlaceList() {
   const center = map?.center();
   const shown = visible
     .filter((p) => !q || p.name.toLowerCase().includes(q) || p.address.toLowerCase().includes(q))
-    .filter((p) => !bounds || inBounds(p, bounds));
+    .filter((p) => !bounds || inBounds(p, bounds))
+    .filter((p) => prices.length === 0 || (p.price !== null && prices.includes(p.price)));
+  const anyPriced = visible.some((p) => p.price !== null);
   const sorted = [...shown].sort((a, b) => {
     if (sort === "rating") return (b.rating ?? -1) - (a.rating ?? -1) || b.reviewCount - a.reviewCount;
     if (sort === "name") return a.name.localeCompare(b.name, f.locale);
@@ -98,6 +103,24 @@ function PlaceList() {
             <option value="distance">{t("sortDistance")}</option>
           </select>
         </div>
+        {(anyPriced || prices.length > 0) && (
+          <div className="price-filter" role="group" aria-label={t("price")}>
+            {PRICES.map((level) => {
+              const on = prices.includes(level);
+              return (
+                <button
+                  key={level}
+                  className={`price-option${on ? " active" : ""}`}
+                  aria-pressed={on}
+                  title={t(priceLabel(level))}
+                  onClick={() => setPrices(on ? prices.filter((x) => x !== level) : [...prices, level].sort())}
+                >
+                  {priceSymbol(level)}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
       <div className="panel-body place-list">
         {!places ? (
@@ -142,6 +165,11 @@ function PlaceList() {
                     </>
                   ) : (
                     <span>{t(categoryName(p.category))}</span>
+                  )}
+                  {p.price !== null && (
+                    <span>
+                      · <PriceTag level={p.price} />
+                    </span>
                   )}
                   {p.address && <span className="place-row-address">· {p.address}</span>}
                 </span>
@@ -271,7 +299,10 @@ function PlaceDetails({ id }: { id: string }) {
             <CategoryBadge category={place.category} size={36} />
             <h2>{place.name}</h2>
           </button>
-          <RatingSummary place={place} />
+          <div className="place-meta">
+            <RatingSummary place={place} />
+            {place.price !== null && <PriceTag level={place.price} />}
+          </div>
           {place.address && (
             <div className="place-line">
               <MapPin size={14} />
@@ -435,7 +466,7 @@ function PlaceForm({ draft }: { draft: Draft }) {
           if (!located) return setError(t("pickOnMap"));
           setBusy(true);
           setError(null);
-          const fields = { name: draft.name, category: draft.category, lat: draft.lat, lng: draft.lng, address: draft.address, url: draft.url };
+          const fields = { name: draft.name, category: draft.category, lat: draft.lat, lng: draft.lng, address: draft.address, url: draft.url, price: PRICED.has(draft.category) ? draft.price : null };
           try {
             const saved = editing
               ? await api<Place>(`/app/places/${draft.id}`, { method: "PATCH", body: fields })
@@ -496,6 +527,12 @@ function PlaceForm({ draft }: { draft: Draft }) {
               ))}
             </div>
           </div>
+          {PRICED.has(draft.category) && (
+            <div className="field">
+              {t("price")}
+              <PricePicker value={draft.price} onChange={(price) => set({ price })} />
+            </div>
+          )}
           <label className="field">
             {t("address")}
             <input className="text-field" value={draft.address} maxLength={300} onChange={(e) => set({ address: e.target.value })} />
