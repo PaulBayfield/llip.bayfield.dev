@@ -1,0 +1,292 @@
+<div align="center">
+  <img src="docs/logo.svg" alt="Llip Logo" width="120" />
+
+  # Llip
+
+  **Self-hosted map of places to visit, eat and drink, shared with friends: 5-star ratings and comments, with Authentik single sign-on.**
+
+  [![Status](https://img.shields.io/badge/status-work%20in%20progress-orange)](#--disclaimer)
+  [![License](https://img.shields.io/badge/license-AGPL%203.0-blue)](LICENSE)
+  [![React](https://img.shields.io/badge/React-19-61DAFB)](https://react.dev)
+  [![MapLibre](https://img.shields.io/badge/MapLibre%20GL-5-396CB2)](https://maplibre.org)
+  [![Node.js](https://img.shields.io/badge/Node.js-24-339933)](https://nodejs.org)
+  [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1)](https://www.postgresql.org)
+  [![Web](https://img.shields.io/badge/web-llip.bayfield.dev-brightgreen)](https://llip.bayfield.dev)
+
+  <br />
+  <br />
+
+  <img src="docs/screenshots/map-light.png" alt="The map in the light theme" width="900" />
+</div>
+
+
+## ⚠️ • Disclaimer
+
+This is a personal project built for my own use, not a polished product: expect missing pieces, sharp edges, and breaking changes.
+
+
+## 📋 • Table of Contents
+
+- [📖 • Overview](#--overview)
+- [📸 • Screenshots](#--screenshots)
+- [🧩 • Components](#--components)
+- [🛠️ • Tech Stack](#️--tech-stack)
+- [🚀 • Getting Started](#--getting-started)
+  - [Prerequisites](#prerequisites)
+  - [Installation](#installation)
+  - [Environment Variables](#environment-variables)
+  - [Running Locally](#running-locally)
+- [🔐 • Sign-in & Security](#--sign-in--security)
+- [⌨️ • Keyboard Shortcuts](#️--keyboard-shortcuts)
+- [🗺️ • Map Data](#️--map-data)
+- [❤️ • Health Check](#️--health-check)
+- [📁 • Project Structure](#--project-structure)
+- [🐳 • Docker Deployment](#--docker-deployment)
+- [🙌 • Credits](#--credits)
+- [📄 • License](#--license)
+
+
+## 📖 • Overview
+
+Llip is a shared map for a group of friends: everyone adds the cafés, restaurants, bars, sights and walks they liked, rates them out of 5 and leaves a comment. Everyone who can sign in sees every place, so the group is simply whoever your identity provider lets in. The UI is built like my other apps ([Calendar](https://github.com/PaulBayfield/calendar.bayfield.dev), [Notes](https://github.com/PaulBayfield/notes.bayfield.dev), [DevTime](https://github.com/PaulBayfield/dev.bayfield.dev)): same header, sidebar, side panel, settings and update check.
+
+Key features:
+- **The map:** a MapLibre globe (as on [maps.bayfield.dev](https://maps.bayfield.dev)) with CARTO base maps that follow the theme. Places are coloured by category and grouped when zoomed out. On opening, the map centres on the area with the most places
+- **Places:** name, category (restaurant, café, bar, sight, museum, nature, shop, stay, other), address and link. Add one with the address search, a click or a right-click on the map; drag the pin to adjust. Their author (or an admin) can edit or delete them
+- **Ratings and comments:** one review per person and place, 1 to 5 stars with an optional comment. Places show the average and everyone's reviews
+- **Lists and filters:** all places, the ones you added, the ones you haven't rated yet, the top rated (4 stars and up), and per category. The side panel lists the places in view (or everywhere), sorted by date, rating, name or distance
+- **Shareable links:** `/p/<id>` opens a place
+- **Search** (`Ctrl+K`): places, categories, addresses (and add the result as a new place), settings
+- **Sign in with Authentik** (OIDC) only: no Llip passwords; MFA is Authentik's job. See and sign out your devices
+- **Themes:** System, Light, Dark, Rosé Pine, Rosé Pine Dawn. UI in English or French
+- Export every place and review as GeoJSON
+
+
+## 📸 • Screenshots
+
+| | |
+|---|---|
+| <img src="docs/screenshots/place-light.png" alt="A place with its reviews" /> | <img src="docs/screenshots/globe-dark.png" alt="Every place on the globe, dark theme" /> |
+| A place with everyone's reviews | Every place, dark theme |
+| <img src="docs/screenshots/add-place-light.png" alt="Adding a place" /> | <img src="docs/screenshots/settings-light.png" alt="Settings" /> |
+| Adding a place, with a first rating | Settings, the same as the other apps |
+
+
+## 🧩 • Components
+
+```mermaid
+flowchart TD
+    You(("You and your friends"))
+    Web["Web app (Vite + React + MapLibre)"]
+    Server["Server (Node + Hono)<br/>static host · app API"]
+    DB[("PostgreSQL<br/>places · reviews · users")]
+    Auth[("Authentik<br/>OIDC")]
+    Tiles[("CARTO<br/>base map tiles")]
+    Photon[("Photon<br/>address search")]
+
+    You -- "uses" --> Web
+    Web -- "served by, calls" --> Server
+    Web -- "map tiles" --> Tiles
+    Server -- "stores" --> DB
+    Server -- "sign-in" --> Auth
+    Server -- "geocoding" --> Photon
+```
+
+| Component | Description |
+|---|---|
+| [`src`](src) | The React app: the map, the places panel, search, settings. |
+| [`server`](server) | A Hono server on Node: the app's API, sign-in, address search (proxied to Photon), the GitHub release check, and the web build. |
+
+
+## 🛠️ • Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | [React 19](https://react.dev), TypeScript, [Vite](https://vite.dev), [MapLibre GL JS](https://maplibre.org) |
+| Map | [CARTO](https://carto.com/basemaps) Positron / Dark Matter styles, OpenStreetMap data |
+| Geocoding | [Photon](https://photon.komoot.io) (OpenStreetMap data), proxied by the server |
+| Server | Node.js ≥ 24 (runs TypeScript directly), [Hono](https://hono.dev) |
+| Database | PostgreSQL via [postgres.js](https://github.com/porsager/postgres); [embedded-postgres](https://github.com/leinelissen/embedded-postgres) for local development |
+| Auth | OIDC (authorization code + PKCE) with Authentik |
+| Containerization | Docker Compose, images on `ghcr.io` |
+
+
+## 🚀 • Getting Started
+
+### Prerequisites
+
+- [Node.js](https://nodejs.org) ≥ 24 and npm
+- *(Deployment)* Docker & Docker Compose, and a reverse proxy
+- *(Optional)* An [Authentik](https://goauthentik.io) instance (or any OIDC provider)
+
+### Installation
+
+```sh
+# 1. Clone the repository
+git clone https://github.com/PaulBayfield/llip.bayfield.dev.git
+cd llip.bayfield.dev
+
+# 2. Install the app's and the server's dependencies
+npm install && npm --prefix server install
+
+# 3. Copy the server's env file, then fill it in
+cp server/.env.example server/.env
+```
+
+### Environment Variables
+
+[`server/.env.example`](server/.env.example) → `server/.env`, read by the server (locally or in Docker):
+
+| Variable | Required | Description |
+|---|---|---|
+| `PUBLIC_URL` | **Yes** | Where Llip is reachable (OIDC redirect) |
+| `DATABASE_URL` | **Yes** | PostgreSQL connection URL (Docker Compose sets it) |
+| `DATABASE_POOL_MAX` | No (default `10`) | Database connections |
+| `PORT` | No (default `8800`) | Port to listen on |
+| `OIDC_ISSUER` | **Yes** | Authentik's issuer URL, e.g. `https://auth.example.com/application/o/llip/` |
+| `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | **Yes** | The provider's client credentials |
+| `OIDC_NAME` | No (default `Authentik`) | Shown on the sign-in button |
+| `OIDC_AUTO_CREATE` | No (default `true`) | Create an account on first SSO sign-in; `false` only lets in users an admin created |
+| `OIDC_ALLOWED_GROUPS` | No | Comma-separated groups (`groups` claim) allowed in: your group of friends |
+| `OIDC_ADMIN_GROUPS` | No | Members of these groups are admins (they can edit and delete any place) |
+| `DEV_LOGIN_USER` | No | Local development only: a "Development sign-in" button that signs in as this user without Authentik. Ignored unless `PUBLIC_URL` is `http://localhost` |
+| `SESSION_IDLE_DAYS` | No (default `30`) | Idle days before a session expires |
+| `CLIENT_IP_HEADER` | No | Header with the visitor IP from your proxy, for rate limiting (e.g. `cf-connecting-ip`) |
+| `GEOCODER_URL` | No (default `https://photon.komoot.io`) | A Photon instance for the address search; empty switches it off |
+| `UPDATE_CHECK` | No (default `true`) | Look on GitHub for a newer release, shown in **Settings → About**. `false` stops the outbound request |
+
+[`.env.example`](.env.example) → `.env` holds `POSTGRES_PASSWORD` for Docker Compose.
+
+### Running Locally
+
+```sh
+npm --prefix server run db:dev   # a local Postgres on :5437 (embedded-postgres), data in server/data
+npm --prefix server run seed     # optional: a "demo" user, three friends, 24 places and their reviews
+npm run server                   # API on :8800, needs server/.env
+npm run dev                      # web UI on http://localhost:1440 (proxies /api to :8800)
+```
+
+Set `OIDC_*` to sign in with Authentik (add `http://localhost:1440/api/auth/oidc/callback` as a redirect URI, with `PUBLIC_URL=http://localhost:1440`), or `DEV_LOGIN_USER=demo` for a local-only development sign-in. The first account ever created is the admin.
+
+
+## 🔐 • Sign-in & Security
+
+- **Authentik only:** there are no Llip passwords. Authorization code flow with PKCE, state and nonce; the server is a confidential client and checks the ID token's issuer, audience and nonce. Access and admin rights can follow Authentik groups (`OIDC_ALLOWED_GROUPS`, `OIDC_ADMIN_GROUPS`). Turn on MFA in Authentik.
+- **Accounts:** created on first sign-in (unless `OIDC_AUTO_CREATE=false`). Accounts created by an admin are claimed by the first sign-in with the same email or username.
+- **Who sees what:** every signed-in person sees every place and review. Only a place's author, or an admin, can edit or delete it; everyone manages their own review. When someone deletes their account, their reviews go with it but the places they added stay.
+- **Sessions:** random tokens in an `HttpOnly`, `SameSite=Lax` cookie (`__Host-` prefixed over HTTPS); only their hashes are stored. See and revoke devices in **Settings → Security**; admins can sign a user out everywhere.
+- Cookie-authenticated writes must come from Llip's own origin; a strict Content-Security-Policy (its own origin, plus CARTO for the map); rate limits on adding places and on the address search.
+
+
+## ⌨️ • Keyboard Shortcuts
+
+The same keys as Calendar, Notes and DevTime.
+
+| Key | Action |
+|---|---|
+| `Ctrl+K` or `/` | Search places, categories, addresses, settings |
+| `N` | Add a place |
+| `F` | Show all places (with the current filters) |
+| `Ctrl+B` (or `\`) · `.` | Toggle sidebar · side panel |
+| `Ctrl+,` | Settings |
+| `Esc` | Close / cancel |
+
+Right-click (or long-press) the map to add a place there.
+
+
+## 🗺️ • Map Data
+
+- **Base maps:** CARTO's [Positron and Dark Matter](https://github.com/CartoDB/basemap-styles) vector styles, loaded straight from CARTO by the browser. Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, © [CARTO](https://carto.com/attributions).
+- **Address search:** [Photon](https://photon.komoot.io) by Komoot, through the server (`/api/app/geocode`, `/api/app/reverse`), biased towards the map centre. Results also suggest a category from the OpenStreetMap tags. Point `GEOCODER_URL` at your own Photon instance if you'd rather not use the public one.
+
+
+## ❤️ • Health Check
+
+```sh
+curl http://localhost:8800/api/health
+```
+
+```json
+{ "ok": true }
+```
+
+It also checks the database connection. The Docker image uses it as its `HEALTHCHECK`.
+
+
+## 📁 • Project Structure
+
+```
+llip.bayfield.dev/
+├── .github/workflows/
+│   ├── ci.yml                  # Type-checks and builds the web app and server
+│   └── deployment.yaml         # Builds & publishes the Docker image to ghcr.io, creates the release
+├── src/                        # React app
+│   ├── components/             # MapView, PlacePanel, Stars, Sidebar, Toolbar, search, settings, ...
+│   ├── lib/                    # API client, i18n, settings, router, app context
+│   ├── styles.css              # Shared with Calendar, Notes and DevTime
+│   ├── places.css              # The map, categories, stars and the place panel
+│   └── App.tsx
+├── server/
+│   ├── src/
+│   │   ├── index.ts            # Routes, security headers, static hosting
+│   │   ├── auth.ts             # Sessions and Authentik (OIDC) sign-in
+│   │   ├── api.ts              # Places, reviews, address search, profile, admin
+│   │   ├── updates.ts          # GitHub release check
+│   │   └── db.ts               # Schema migrations
+│   └── scripts/                # Dev database and demo data
+├── Dockerfile
+└── docker-compose.yml
+```
+
+
+## 🐳 • Docker Deployment
+
+One container serves the web app and the API; PostgreSQL runs next to it.
+
+```sh
+cp .env.example .env                  # POSTGRES_PASSWORD
+cp server/.env.example server/.env    # PUBLIC_URL, OIDC_*…  (drop the local DATABASE_URL line)
+docker compose up -d
+```
+
+Pushing to `main` builds and publishes the image to `ghcr.io/paulbayfield/llip.bayfield.dev` (tagged `latest` and the `package.json` version) and creates a GitHub release for a new version, via [`deployment.yaml`](.github/workflows/deployment.yaml). Put it behind your reverse proxy at `https://llip.bayfield.dev` → `localhost:8800`.
+
+
+## 🙌 • Credits
+
+| Person | Role |
+|---|---|
+| [Paul Bayfield](https://github.com/PaulBayfield) | Creator & maintainer |
+
+Llip also relies on:
+
+| Project | Used for |
+|---|---|
+| [MapLibre GL JS](https://maplibre.org) | The map and the globe |
+| [CARTO](https://carto.com/basemaps) & [OpenStreetMap](https://www.openstreetmap.org) | Base maps and map data |
+| [Photon](https://photon.komoot.io) | Address search |
+| [Lucide](https://lucide.dev) | Icons |
+| [Rosé Pine](https://rosepinetheme.com) | The Rosé Pine and Rosé Pine Dawn themes |
+
+
+## 📄 • License
+
+Llip is licensed under the [AGPL 3.0](LICENSE).
+
+```
+Llip
+Copyright (C) 2026 Paul Bayfield
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
+```
