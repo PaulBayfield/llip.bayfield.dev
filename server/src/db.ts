@@ -80,6 +80,11 @@ const MIGRATIONS: string[] = [
 
   CREATE TABLE kv (key text PRIMARY KEY, value text NOT NULL);
   `,
+  /* 2: half stars (4.5). real holds every multiple of 0.5 exactly and comes back as a JS number. */ `
+  ALTER TABLE reviews DROP CONSTRAINT reviews_rating_check;
+  ALTER TABLE reviews ALTER COLUMN rating TYPE real;
+  ALTER TABLE reviews ADD CONSTRAINT reviews_rating_check CHECK (rating BETWEEN 0.5 AND 5 AND rating * 2 = round(rating * 2));
+  `,
 ];
 
 export async function migrate() {

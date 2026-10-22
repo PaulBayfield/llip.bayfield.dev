@@ -180,10 +180,27 @@
   display: inline-flex;
   gap: 2px;
 }
+.star-input-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.star-input:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.star-value {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  min-width: 2.2em;
+}
 .star-button {
   padding: 2px;
   border-radius: 4px;
   display: grid;
+  cursor: pointer;
   transition: transform 80ms;
 }
 .star-button:hover {

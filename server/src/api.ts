@@ -122,7 +122,7 @@ api.delete("/places/:id", async (c) => {
 
 function parseRating(v: unknown): number {
   const n = Number(v);
-  if (!Number.isInteger(n) || n < 1 || n > 5) throw bad("Ratings go from 1 to 5 stars");
+  if (!Number.isInteger(n * 2) || n < 0.5 || n > 5) throw bad("Ratings go from 0.5 to 5 stars, in half stars");
   return n;
 }
 
