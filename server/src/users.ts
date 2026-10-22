@@ -2,12 +2,17 @@
 
 import { sql } from "./db.ts";
 
+/** Viewers only look, collaborators add places and review them, admins also manage users. */
+export const ROLES = ["viewer", "collaborator", "admin"] as const;
+export type Role = (typeof ROLES)[number];
+export const isRole = (v: unknown): v is Role => ROLES.includes(v as Role);
+
 export interface User {
   id: string;
   name: string;
   email: string | null;
   oidcSub: string | null;
-  isAdmin: boolean;
+  role: Role;
   createdAt: Date;
   lastSeenAt: Date | null;
 }
@@ -23,7 +28,7 @@ export function meView(u: User) {
     id: u.id,
     name: u.name || u.id,
     email: u.email,
-    isAdmin: u.isAdmin,
+    role: u.role,
     /** False for accounts created by an admin until their first sign-in. */
     ssoLinked: !!u.oidcSub,
     createdAt: u.createdAt,

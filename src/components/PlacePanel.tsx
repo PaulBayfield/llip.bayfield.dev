@@ -2,7 +2,7 @@
 // reviews, or the form to add or edit one. Toggled with "." or the button at the end of the toolbar.
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { api, newGeoSession, query as qs, resolveGeo, type GeoResult, type Located, type Place, type PlaceDetail } from "../lib/api";
+import { api, canContribute, newGeoSession, query as qs, resolveGeo, type GeoResult, type Located, type Place, type PlaceDetail } from "../lib/api";
 import { distance, useApp, type Draft } from "../lib/app";
 import { invalidate, useApi } from "../lib/hooks";
 import { useSettings } from "../lib/settings";
@@ -52,7 +52,7 @@ type Sort = "recent" | "rating" | "name" | "distance";
 
 function PlaceList() {
   const { t, f } = useSettings();
-  const { visible, places, map, openPlace, startDraft, category, list } = useApp();
+  const { me, visible, places, map, openPlace, startDraft, category, list } = useApp();
   const [search, setSearch] = useState("");
   const [inView, setInView] = useState(true);
   const [sort, setSort] = useState<Sort>("recent");
@@ -135,11 +135,13 @@ function PlaceList() {
           <div className="panel-empty">
             <MapPin size={28} />
             <strong>{t("noPlaces")}</strong>
-            <span className="muted small">{t("noPlacesHint")}</span>
-            <button className="primary-button" onClick={() => startDraft()}>
-              <Plus size={14} />
-              {t("addPlace")}
-            </button>
+            <span className="muted small">{t(canContribute(me) ? "noPlacesHint" : "noPlacesViewerHint")}</span>
+            {canContribute(me) && (
+              <button className="primary-button" onClick={() => startDraft()}>
+                <Plus size={14} />
+                {t("addPlace")}
+              </button>
+            )}
           </div>
         ) : sorted.length === 0 ? (
           <div className="panel-empty">
@@ -249,7 +251,7 @@ export function PlaceDetails({ id, variant }: { id: string; variant: "popover" |
     );
   }
 
-  const canEdit = place.createdBy === me.id || me.isAdmin;
+  const canEdit = canContribute(me) && (place.createdBy === me.id || me.role === "admin");
   const mine = req.data?.reviews.find((r) => r.userId === me.id);
   const others = req.data?.reviews.filter((r) => r.userId !== me.id) ?? [];
 
@@ -397,10 +399,12 @@ export function PlaceDetails({ id, variant }: { id: string; variant: "popover" |
           </span>
         </section>
 
-        <section className="panel-section">
-          <div className="panel-subtitle">{t("yourReview")}</div>
-          {req.data ? <ReviewForm key={`${id}:${mine?.updatedAt ?? ""}`} placeId={id} rating={mine?.rating ?? 0} comment={mine?.comment ?? ""} exists={!!mine} onSaved={reload} /> : <Spinner />}
-        </section>
+        {canContribute(me) && (
+          <section className="panel-section">
+            <div className="panel-subtitle">{t("yourReview")}</div>
+            {req.data ? <ReviewForm key={`${id}:${mine?.updatedAt ?? ""}`} placeId={id} rating={mine?.rating ?? 0} comment={mine?.comment ?? ""} exists={!!mine} onSaved={reload} /> : <Spinner />}
+          </section>
+        )}
 
         <section className="panel-section">
           <div className="panel-subtitle">{t("reviews")}</div>

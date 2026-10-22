@@ -35,11 +35,18 @@ export function query(params: Record<string, string | number | undefined>): stri
 export const CATEGORIES = ["restaurant", "cafe", "bar", "sight", "museum", "nature", "shop", "hotel", "other"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
+/** Viewers only look, collaborators add places and review them, admins also manage users. */
+export const ROLES = ["viewer", "collaborator", "admin"] as const;
+export type Role = (typeof ROLES)[number];
+
+/** Whether someone may add, edit and review places (everyone but viewers). */
+export const canContribute = (u: { role: Role }) => u.role !== "viewer";
+
 export interface Me {
   id: string;
   name: string;
   email: string | null;
-  isAdmin: boolean;
+  role: Role;
   ssoLinked: boolean;
   createdAt: string;
 }
@@ -152,7 +159,7 @@ export interface AdminUser {
   id: string;
   name: string;
   email: string | null;
-  isAdmin: boolean;
+  role: Role;
   ssoLinked: boolean;
   createdAt: string;
   lastSeenAt: string | null;

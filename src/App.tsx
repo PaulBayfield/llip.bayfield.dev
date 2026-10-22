@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError, type GeoResult, type Me, type Place, type ServerInfo } from "./lib/api";
+import { api, ApiError, canContribute, type GeoResult, type Me, type Place, type ServerInfo } from "./lib/api";
 import { AppContext, densest, matches, type AppContextValue, type Draft, type ListFilter, type MapApi, type SettingsPage } from "./lib/app";
 import { MOBILE_QUERY, invalidate, useApi, useMediaQuery } from "./lib/hooks";
 import { useRouter } from "./lib/router";
@@ -212,6 +212,7 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
 
   const startDraft = (patch?: Partial<Draft>) => {
     setMenu(null);
+    if (!canContribute(me)) return;
     // The form picks its spot on the map.
     if (r.name !== "map") router.navigate({ name: "map" });
     setDraftState(emptyDraft(patch));
@@ -331,7 +332,7 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
               onSelect={(id) => openPlace(id)}
               draft={draft}
               onDraftMove={moveDraft}
-              onContextMenu={setMenu}
+              onContextMenu={canContribute(me) ? setMenu : () => {}}
               onReady={setMap}
               closeOnEmptyClick={settings.placeDetails === "popover"}
             />

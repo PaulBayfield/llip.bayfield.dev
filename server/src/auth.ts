@@ -4,7 +4,7 @@
 // The session cookie holds a random token; the database only stores its SHA-256.
 
 import { createHash } from "node:crypto";
-import { Hono, type Context, type Next } from "hono";
+import { Hono, type Context, type MiddlewareHandler, type Next } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { sql } from "./db.ts";
 import { DEV_LOGIN_USER, PUBLIC_URL, SECURE_COOKIES, SESSION_IDLE_DAYS, oidc } from "./config.ts";
@@ -68,9 +68,15 @@ export async function requireUser(c: Context<AppEnv>, next: Next) {
 }
 
 export async function requireAdmin(c: Context<AppEnv>, next: Next) {
-  if (!c.get("user").isAdmin) throw new HttpError(403, "Admins only");
+  if (c.get("user").role !== "admin") throw new HttpError(403, "Admins only");
   await next();
 }
+
+/** Adding, editing and reviewing places: everyone but viewers. */
+export const requireCollaborator: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (c.get("user").role === "viewer") throw new HttpError(403, "Your account can only view places. Ask an admin to make you a collaborator.");
+  await next();
+};
 
 /**
  * Cookie-authenticated writes must come from the app itself. Browsers send Origin on every
@@ -149,14 +155,15 @@ async function oidcUser(claims: Claims): Promise<User> {
     throw new HttpError(403, "Your account isn't allowed to use Llip.");
   }
   const admin = cfg.adminGroups.length > 0 && groups.some((g) => cfg.adminGroups.includes(g));
+  // Admin groups only ever promote: other roles are the admins' call, in Settings → Users.
   const claim = async (u: User) => {
-    await sql`UPDATE users SET oidc_sub = ${claims.sub}, is_admin = is_admin OR ${admin} WHERE id = ${u.id}`;
+    await sql`UPDATE users SET oidc_sub = ${claims.sub}, role = CASE WHEN ${admin} THEN 'admin' ELSE role END WHERE id = ${u.id}`;
     return (await getUser(u.id))!;
   };
 
   const [bySub] = await sql<User[]>`SELECT * FROM users WHERE oidc_sub = ${claims.sub}`;
   if (bySub) {
-    if (admin && !bySub.isAdmin) await sql`UPDATE users SET is_admin = true WHERE id = ${bySub.id}`;
+    if (admin && bySub.role !== "admin") await sql`UPDATE users SET role = 'admin' WHERE id = ${bySub.id}`;
     return (await getUser(bySub.id))!;
   }
 
@@ -177,8 +184,8 @@ async function oidcUser(claims: Claims): Promise<User> {
   const id = await freeUsername(claims.preferred_username || email?.split("@")[0] || "user");
   const [emailTaken] = email ? await sql`SELECT 1 FROM users WHERE lower(email) = ${email}` : [];
   await sql`
-    INSERT INTO users (id, name, email, oidc_sub, is_admin)
-    VALUES (${id}, ${claims.name ?? ""}, ${email && !emailTaken ? email : null}, ${claims.sub}, ${count === 0 || admin})`;
+    INSERT INTO users (id, name, email, oidc_sub, role)
+    VALUES (${id}, ${claims.name ?? ""}, ${email && !emailTaken ? email : null}, ${claims.sub}, ${count === 0 || admin ? "admin" : cfg.defaultRole})`;
   return (await getUser(id))!;
 }
 
@@ -269,7 +276,7 @@ authRoutes.post("/dev-login", async (c) => {
   let user = await getUser(DEV_LOGIN_USER);
   if (!user) {
     const [{ count }] = await sql<{ count: number }[]>`SELECT count(*)::int AS count FROM users`;
-    await sql`INSERT INTO users (id, name, is_admin) VALUES (${DEV_LOGIN_USER}, ${DEV_LOGIN_USER}, ${count === 0})`;
+    await sql`INSERT INTO users (id, name, role) VALUES (${DEV_LOGIN_USER}, ${DEV_LOGIN_USER}, ${count === 0 ? "admin" : "collaborator"})`;
     user = (await getUser(DEV_LOGIN_USER))!;
   }
   await startSession(c, user, "dev");

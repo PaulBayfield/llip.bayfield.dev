@@ -2,7 +2,7 @@
 // (with the option to add it), a category, or a settings page.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, newGeoSession, query as qs, resolveGeo, type GeoResult } from "../lib/api";
+import { api, canContribute, newGeoSession, query as qs, resolveGeo, type GeoResult } from "../lib/api";
 import { useToast } from "./common";
 import { useApp, type SettingsPage } from "../lib/app";
 import { useSettings } from "../lib/settings";
@@ -32,7 +32,7 @@ const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
 
 export function SearchDialog({ onClose }: { onClose: () => void }) {
   const { t, f, lang } = useSettings();
-  const { places, openPlace, openSettings, setQuery: setFilters, map, startDraft, server, navigate } = useApp();
+  const { me, places, openPlace, openSettings, setQuery: setFilters, map, startDraft, server, navigate } = useApp();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [addresses, setAddresses] = useState<GeoResult[]>([]);
@@ -102,7 +102,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
           run: done(located(a, (l) => map?.flyTo(l.lng, l.lat, l.poi ? 17 : 13))),
         });
       }
-      if (addresses[0]) {
+      if (addresses[0] && canContribute(me)) {
         const a = addresses[0];
         out.push({
           key: "add",
@@ -122,7 +122,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
       }
     }
     return out;
-  }, [q, places, addresses, t, f, openPlace, openSettings, setFilters, map, startDraft, onClose, navigate, lang, toast]);
+  }, [q, me, places, addresses, t, f, openPlace, openSettings, setFilters, map, startDraft, onClose, navigate, lang, toast]);
 
   useEffect(() => setActive(0), [q]);
   useEffect(() => {

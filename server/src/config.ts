@@ -68,6 +68,12 @@ export const oidc = process.env.OIDC_ISSUER
       allowedGroups: list("OIDC_ALLOWED_GROUPS"),
       /** Members of these groups are admins. */
       adminGroups: list("OIDC_ADMIN_GROUPS"),
+      /** The role of accounts created on first sign-in: collaborator (default) or viewer. */
+      defaultRole: (() => {
+        const role = (process.env.OIDC_DEFAULT_ROLE?.trim().toLowerCase() || "collaborator") as "viewer" | "collaborator";
+        if (role !== "viewer" && role !== "collaborator") throw new Error("OIDC_DEFAULT_ROLE is collaborator or viewer");
+        return role;
+      })(),
     }
   : null;
 

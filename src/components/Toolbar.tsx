@@ -2,6 +2,7 @@
 // right; then the side panel toggle.
 
 import { useRef, useState, type ReactNode } from "react";
+import { canContribute } from "../lib/api";
 import { useApp } from "../lib/app";
 import { useSettings } from "../lib/settings";
 import { Dropdown as Floating } from "./pickers";
@@ -9,7 +10,7 @@ import { PanelLeft, PanelRight, Plus } from "./icons";
 
 export function Toolbar({ title, loading }: { title: ReactNode; loading?: boolean }) {
   const { t } = useSettings();
-  const { sidebarVisible, toggleSidebar, panelVisible, togglePanel, startDraft, draft } = useApp();
+  const { me, sidebarVisible, toggleSidebar, panelVisible, togglePanel, startDraft, draft } = useApp();
   return (
     <header className="toolbar">
       {!sidebarVisible && (
@@ -21,10 +22,12 @@ export function Toolbar({ title, loading }: { title: ReactNode; loading?: boolea
       {loading && <span className="spinner" aria-label={t("loading")} />}
       <div className="toolbar-spacer" />
       <AccountMenu />
-      <button className="text-button" title={`${t("addPlace")} (N)`} disabled={!!draft} onClick={() => startDraft()}>
-        <Plus size={14} />
-        <span className="hide-mobile">{t("addPlace")}</span>
-      </button>
+      {canContribute(me) && (
+        <button className="text-button" title={`${t("addPlace")} (N)`} disabled={!!draft} onClick={() => startDraft()}>
+          <Plus size={14} />
+          <span className="hide-mobile">{t("addPlace")}</span>
+        </button>
+      )}
       <button
         className={`icon-button panel-toggle${panelVisible ? " active" : ""}`}
         title={`${t("togglePanel")} (.)`}

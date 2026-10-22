@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { api, type AdminUser } from "../../lib/api";
+import { ROLES, api, type AdminUser, type Role } from "../../lib/api";
 import { useApp } from "../../lib/app";
 import { invalidate, useApi } from "../../lib/hooks";
 import { useSettings } from "../../lib/settings";
 import type { UpdateCheck } from "../../lib/updates";
 import { ConfirmDialog, Dialog, Dropdown, useToast } from "../common";
-import { ExternalLink, MoreHorizontal, Plus } from "../icons";
+import { Check, ExternalLink, MoreHorizontal, Plus } from "../icons";
 import { PageHeader, Row } from "./common";
 
 export function UsersPage() {
@@ -40,7 +40,11 @@ export function UsersPage() {
                 <span>
                   {u.name || u.id} <span className="muted small">@{u.id}</span>
                   {u.id === me.id && <span className="badge">{t("you")}</span>}
-                  {u.isAdmin && <span className="badge good">{t("admin")}</span>}
+                  {u.role !== "collaborator" && (
+                    <span className={`badge${u.role === "admin" ? " good" : ""}`} title={t(`roleHint_${u.role}`)}>
+                      {t(`role_${u.role}`)}
+                    </span>
+                  )}
                   {!u.ssoLinked && <span className="badge" title={t("pendingHint")}>{t("pending")}</span>}
                 </span>
                 <span className="small muted">
@@ -51,14 +55,22 @@ export function UsersPage() {
                 <Dropdown button={(_, toggle) => <button className="icon-button small" aria-label="More" onClick={toggle}><MoreHorizontal size={14} /></button>}>
                   {(close) => (
                     <>
-                      <button
-                        onClick={() => {
-                          close();
-                          void patch(u.id, { isAdmin: !u.isAdmin });
-                        }}
-                      >
-                        {u.isAdmin ? t("removeAdmin") : t("makeAdmin")}
-                      </button>
+                      <div className="menu-label">{t("role")}</div>
+                      {ROLES.map((role) => (
+                        <button
+                          key={role}
+                          className={u.role === role ? "active" : ""}
+                          title={t(`roleHint_${role}`)}
+                          onClick={() => {
+                            close();
+                            if (u.role !== role) void patch(u.id, { role });
+                          }}
+                        >
+                          {t(`role_${role}`)}
+                          {u.role === role && <Check size={14} />}
+                        </button>
+                      ))}
+                      <div className="menu-separator" />
                       <button
                         onClick={() => {
                           close();
@@ -111,7 +123,7 @@ function NewUserDialog({ onClose, onCreated }: { onClose: () => void; onCreated:
   const { t } = useSettings();
   const { server } = useApp();
   const toast = useToast();
-  const [form, setForm] = useState({ username: "", name: "", email: "", isAdmin: false });
+  const [form, setForm] = useState<{ username: string; name: string; email: string; role: Role }>({ username: "", name: "", email: "", role: "collaborator" });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
@@ -147,9 +159,16 @@ function NewUserDialog({ onClose, onCreated }: { onClose: () => void; onCreated:
           <input className="text-field" type="email" value={form.email} onChange={(e) => set({ email: e.target.value })} />
         </label>
         <p className="dialog-text">{t("newUserHint", { name: server?.oidc?.name ?? "SSO" })}</p>
-        <label className="checkbox">
-          <input type="checkbox" checked={form.isAdmin} onChange={(e) => set({ isAdmin: e.target.checked })} />
-          {t("admin")}
+        <label className="field">
+          {t("role")}
+          <select value={form.role} onChange={(e) => set({ role: e.target.value as Role })}>
+            {ROLES.map((role) => (
+              <option key={role} value={role}>
+                {t(`role_${role}`)}
+              </option>
+            ))}
+          </select>
+          <span className="small muted">{t(`roleHint_${form.role}`)}</span>
         </label>
         {error && <p className="error-text">{error}</p>}
         <div className="dialog-actions">

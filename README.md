@@ -154,6 +154,7 @@ cp server/.env.example server/.env
 | `OIDC_AUTO_CREATE` | No (default `true`) | Create an account on first SSO sign-in; `false` only lets in users an admin created |
 | `OIDC_ALLOWED_GROUPS` | No | Comma-separated groups (`groups` claim) allowed in: your group of friends |
 | `OIDC_ADMIN_GROUPS` | No | Members of these groups are admins (they can edit and delete any place) |
+| `OIDC_DEFAULT_ROLE` | No (default `collaborator`) | Role of accounts created on first sign-in: `collaborator` or `viewer` (read-only). Admins change roles in **Settings → Users** |
 | `DEV_LOGIN_USER` | No | Local development only: a "Development sign-in" button that signs in as this user without Authentik. Ignored unless `PUBLIC_URL` is `http://localhost` |
 | `SESSION_IDLE_DAYS` | No (default `30`) | Idle days before a session expires |
 | `CLIENT_IP_HEADER` | No | Header with the visitor IP from your proxy, for rate limiting (e.g. `cf-connecting-ip`) |
@@ -167,7 +168,7 @@ cp server/.env.example server/.env
 
 ```sh
 npm --prefix server run db:dev   # a local Postgres on :5437 (embedded-postgres), data in server/data
-npm --prefix server run seed     # optional: a "demo" user, three friends, 24 places and their reviews
+npm --prefix server run seed     # optional: a "demo" admin, three friends, a viewer, 24 places and their reviews
 npm run server                   # API on :8800, needs server/.env
 npm run dev                      # web UI on http://localhost:1440 (proxies /api to :8800)
 ```
@@ -179,7 +180,8 @@ Set `OIDC_*` to sign in with Authentik (add `http://localhost:1440/api/auth/oidc
 
 - **Authentik only:** there are no Llip passwords. Authorization code flow with PKCE, state and nonce; the server is a confidential client and checks the ID token's issuer, audience and nonce. Access and admin rights can follow Authentik groups (`OIDC_ALLOWED_GROUPS`, `OIDC_ADMIN_GROUPS`). Turn on MFA in Authentik.
 - **Accounts:** created on first sign-in (unless `OIDC_AUTO_CREATE=false`). Accounts created by an admin are claimed by the first sign-in with the same email or username.
-- **Who sees what:** every signed-in person sees every place and review. Only a place's author, or an admin, can edit or delete it; everyone manages their own review. When someone deletes their account, their reviews go with it but the places they added stay.
+- **Roles:** **viewers** see every place and review and keep their own to-do list, but can't add, edit or review places. **Collaborators** add places, edit their own and review any. **Admins** can also edit any place and manage users. Only admins change roles, in **Settings → Users**, and nobody can change their own.
+- **Who sees what:** every signed-in person sees every place and review. Only a place's author, or an admin, can edit or delete it; collaborators manage their own review. When someone deletes their account, their reviews go with it but the places they added stay.
 - **Sessions:** random tokens in an `HttpOnly`, `SameSite=Lax` cookie (`__Host-` prefixed over HTTPS); only their hashes are stored. See and revoke devices in **Settings → Security**; admins can sign a user out everywhere.
 - Cookie-authenticated writes must come from Llip's own origin; a strict Content-Security-Policy (its own origin, plus CARTO for the map); rate limits on adding places and on the address search.
 

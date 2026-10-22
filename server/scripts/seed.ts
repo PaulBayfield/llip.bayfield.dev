@@ -1,14 +1,15 @@
 // Fills a development database with a group of friends, their places and reviews.
-//   npm run seed    → user "demo" (set DEV_LOGIN_USER=demo to sign in as it locally) and three friends.
+//   npm run seed    → user "demo" (set DEV_LOGIN_USER=demo to sign in as it locally), three friends and a viewer (sam).
 // Running it again replaces the demo data.
 
 import { migrate, sql } from "../src/db.ts";
 
 const USERS = [
-  { id: "demo", name: "Demo", admin: true },
-  { id: "camille", name: "Camille", admin: false },
-  { id: "hugo", name: "Hugo", admin: false },
-  { id: "lea", name: "Léa", admin: false },
+  { id: "demo", name: "Demo", role: "admin" },
+  { id: "camille", name: "Camille", role: "collaborator" },
+  { id: "hugo", name: "Hugo", role: "collaborator" },
+  { id: "lea", name: "Léa", role: "collaborator" },
+  { id: "sam", name: "Sam", role: "viewer" },
 ];
 
 type Seed = { name: string; category: string; lat: number; lng: number; address: string; url?: string; price?: number; by: string; days: number; reviews: [user: string, rating: number, comment: string][] };
@@ -46,7 +47,7 @@ await migrate();
 const ids = USERS.map((u) => u.id);
 await sql`DELETE FROM places WHERE created_by IN ${sql(ids)}`;
 await sql`DELETE FROM users WHERE id IN ${sql(ids)}`;
-for (const u of USERS) await sql`INSERT INTO users (id, name, email, is_admin) VALUES (${u.id}, ${u.name}, ${`${u.id}@example.com`}, ${u.admin})`;
+for (const u of USERS) await sql`INSERT INTO users (id, name, email, role) VALUES (${u.id}, ${u.name}, ${`${u.id}@example.com`}, ${u.role})`;
 
 const DAY = 24 * 60 * 60_000;
 for (const p of PLACES) {

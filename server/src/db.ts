@@ -97,6 +97,11 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX saves_user ON saves(user_id);
   `,
+  /* 5: roles. Viewers only look (and keep their own to-do list), collaborators add and review, admins run the server. */ `
+  ALTER TABLE users ADD COLUMN role text NOT NULL DEFAULT 'collaborator' CHECK (role IN ('viewer', 'collaborator', 'admin'));
+  UPDATE users SET role = 'admin' WHERE is_admin;
+  ALTER TABLE users DROP COLUMN is_admin;
+  `,
 ];
 
 export async function migrate() {

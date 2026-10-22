@@ -4,13 +4,13 @@ import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { sql, CATEGORIES, type Category } from "./db.ts";
 import { APP_VERSION, UPDATE_CHECK, oidc } from "./config.ts";
-import { requireAdmin, requireUser, signOutEverywhere, type AppEnv } from "./auth.ts";
+import { requireAdmin, requireCollaborator, requireUser, signOutEverywhere, type AppEnv } from "./auth.ts";
 import { sha256 } from "./crypto.ts";
 import { HttpError, bad, body, rateLimit, str } from "./http.ts";
 import { RELEASES_URL, updateStatus } from "./updates.ts";
 import { publish, subscribe } from "./events.ts";
 import { geocoder, placeDetails, reverse, suggest } from "./geocode.ts";
-import { USERNAME, getUser, meView, type User } from "./users.ts";
+import { USERNAME, getUser, isRole, meView, type User } from "./users.ts";
 
 export const api = new Hono<AppEnv>();
 api.use("*", requireUser);
@@ -74,7 +74,7 @@ async function assertCanEdit(id: string, user: User) {
   if (!isId(id)) throw new HttpError(404, "Not found");
   const [p] = await sql<{ createdBy: string | null }[]>`SELECT created_by FROM places WHERE id = ${id}`;
   if (!p) throw new HttpError(404, "This place doesn't exist anymore");
-  if (p.createdBy !== user.id && !user.isAdmin) throw new HttpError(403, "Only the person who added this place can change it");
+  if (p.createdBy !== user.id && user.role !== "admin") throw new HttpError(403, "Only the person who added this place can change it");
 }
 
 api.get("/places", async (c) => {
@@ -95,7 +95,7 @@ api.get("/places/:id", async (c) => {
   return c.json({ ...place, reviews });
 });
 
-api.post("/places", async (c) => {
+api.post("/places", requireCollaborator, async (c) => {
   const user = c.get("user");
   rateLimit(c, "new-place", 120, 60 * 60_000);
   const b = await body(c);
@@ -112,7 +112,7 @@ api.post("/places", async (c) => {
   return c.json(await getPlace(id, user.id), 201);
 });
 
-api.patch("/places/:id", async (c) => {
+api.patch("/places/:id", requireCollaborator, async (c) => {
   const user = c.get("user");
   const id = c.req.param("id");
   await assertCanEdit(id, user);
@@ -123,7 +123,7 @@ api.patch("/places/:id", async (c) => {
   return c.json(updated);
 });
 
-api.delete("/places/:id", async (c) => {
+api.delete("/places/:id", requireCollaborator, async (c) => {
   const id = c.req.param("id");
   await assertCanEdit(id, c.get("user"));
   const [gone] = await sql<{ name: string }[]>`DELETE FROM places WHERE id = ${id} RETURNING name`;
@@ -139,7 +139,7 @@ function parseRating(v: unknown): number {
   return n;
 }
 
-api.put("/places/:id/review", async (c) => {
+api.put("/places/:id/review", requireCollaborator, async (c) => {
   const user = c.get("user");
   const id = c.req.param("id");
   if (!isId(id)) throw new HttpError(404, "Not found");
@@ -156,7 +156,7 @@ api.put("/places/:id/review", async (c) => {
   return c.json({ ok: true });
 });
 
-api.delete("/places/:id/review", async (c) => {
+api.delete("/places/:id/review", requireCollaborator, async (c) => {
   const id = c.req.param("id");
   if (!isId(id)) throw new HttpError(404, "Not found");
   const [gone] = await sql<{ name: string }[]>`
@@ -263,8 +263,8 @@ api.post("/profile/delete-account", async (c) => {
   const user = c.get("user");
   const b = await body(c);
   if (str(b.confirm) !== user.id) throw bad("Type your username to confirm");
-  if (user.isAdmin) {
-    const [{ count }] = await sql<{ count: number }[]>`SELECT count(*)::int AS count FROM users WHERE is_admin AND id <> ${user.id}`;
+  if (user.role === "admin") {
+    const [{ count }] = await sql<{ count: number }[]>`SELECT count(*)::int AS count FROM users WHERE role = 'admin' AND id <> ${user.id}`;
     if (count === 0) throw bad("You're the only admin. Make someone else an admin first.");
   }
   // Places they added stay for the others; their reviews go with them.
@@ -334,7 +334,7 @@ admin.use("*", requireAdmin);
 admin.get("/users", async (c) =>
   c.json(
     await sql`
-      SELECT u.id, u.name, u.email, u.is_admin, (u.oidc_sub IS NOT NULL) AS sso_linked, u.created_at, u.last_seen_at,
+      SELECT u.id, u.name, u.email, u.role, (u.oidc_sub IS NOT NULL) AS sso_linked, u.created_at, u.last_seen_at,
              (SELECT count(*)::int FROM places p WHERE p.created_by = u.id) AS places,
              (SELECT count(*)::int FROM reviews r WHERE r.user_id = u.id) AS reviews
       FROM users u ORDER BY u.created_at`,
@@ -348,16 +348,19 @@ admin.post("/users", async (c) => {
   if (!USERNAME.test(id)) throw bad("Usernames use letters, numbers, dots, dashes and underscores.");
   const [taken] = await sql`SELECT 1 FROM users WHERE lower(id) = lower(${id}) OR (${email}::text IS NOT NULL AND lower(email) = ${email})`;
   if (taken) throw new HttpError(409, "That username or email is taken");
-  await sql`INSERT INTO users (id, name, email, is_admin) VALUES (${id}, ${str(b.name, 100)}, ${email}, ${b.isAdmin === true})`;
+  const role = b.role === undefined ? "collaborator" : b.role;
+  if (!isRole(role)) throw bad("Pick a role: viewer, collaborator or admin");
+  await sql`INSERT INTO users (id, name, email, role) VALUES (${id}, ${str(b.name, 100)}, ${email}, ${role})`;
   return c.json({ ok: true }, 201);
 });
 
 admin.patch("/users/:id", async (c) => {
   const b = await body(c);
   const id = c.req.param("id");
-  if (typeof b.isAdmin === "boolean") {
-    if (!b.isAdmin && id === c.get("user").id) throw bad("You can't remove your own admin rights");
-    await sql`UPDATE users SET is_admin = ${b.isAdmin} WHERE id = ${id}`;
+  if (b.role !== undefined) {
+    if (!isRole(b.role)) throw bad("Pick a role: viewer, collaborator or admin");
+    if (id === c.get("user").id) throw bad("You can't change your own role");
+    await sql`UPDATE users SET role = ${b.role} WHERE id = ${id}`;
   }
   if (b.signOut === true) await signOutEverywhere(id);
   return c.json({ ok: true });

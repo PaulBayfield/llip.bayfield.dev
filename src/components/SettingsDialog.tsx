@@ -36,7 +36,7 @@ export function SettingsDialog({ page: initialPage, onClose }: { page: SettingsP
       label: "appName",
       items: [
         { id: "shortcuts", label: "shortcuts", icon: <Keyboard />, page: () => <ShortcutsPage /> },
-        ...(me.isAdmin ? [{ id: "users" as const, label: "users" as const, icon: <Users />, page: () => <UsersPage /> }] : []),
+        ...(me.role === "admin" ? [{ id: "users" as const, label: "users" as const, icon: <Users />, page: () => <UsersPage /> }] : []),
         { id: "about", label: "about", icon: <Info />, page: () => <AboutPage updates={updates} /> },
       ],
     },
