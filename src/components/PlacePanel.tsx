@@ -328,10 +328,25 @@ export function PlaceDetails({ id, variant }: { id: string; variant: "popover" |
       </div>
       <div className="panel-body place-details">
         <section className="panel-section place-head">
-          <button className="place-title" onClick={() => map?.flyTo(place.lng, place.lat)} title={t("map")}>
-            <CategoryBadge category={place.category} size={36} />
-            <h2>{place.name}</h2>
-          </button>
+          <div className="place-title">
+            <button className="place-title-badge" onClick={() => map?.flyTo(place.lng, place.lat)} title={t("showOnMap")} aria-label={t("showOnMap")}>
+              <CategoryBadge category={place.category} size={36} />
+            </button>
+            {/* The name opens the place's link (its website, menu…), or copies the name when there's none. */}
+            {place.url ? (
+              <a className="place-title-name" href={place.url} target="_blank" rel="noreferrer noopener" title={t("openLink")}>
+                <h2>{place.name}</h2>
+              </a>
+            ) : (
+              <button
+                className="place-title-name"
+                title={t("copyName")}
+                onClick={() => void navigator.clipboard.writeText(place.name).then(() => toast(t("nameCopied", { name: place.name })))}
+              >
+                <h2>{place.name}</h2>
+              </button>
+            )}
+          </div>
           <div className="place-meta">
             <RatingSummary place={place} />
             {place.price !== null && <PriceTag level={place.price} />}
