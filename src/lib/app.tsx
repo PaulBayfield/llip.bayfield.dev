@@ -22,6 +22,8 @@ export interface Draft {
   price: number | null;
   rating: number;
   comment: string;
+  /** New places only: put it on my to-do list (not been yet). */
+  save: boolean;
 }
 
 export interface MapApi {
@@ -63,6 +65,8 @@ export interface AppContextValue {
   panelVisible: boolean;
   togglePanel: () => void;
   openSearch: () => void;
+  /** Adds the place to my to-do list, or takes it off. */
+  toggleSave: (place: Place) => Promise<void>;
 }
 
 export const AppContext = createContext<AppContextValue | null>(null);

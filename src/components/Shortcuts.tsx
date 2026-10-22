@@ -5,6 +5,7 @@ import type { StringKey } from "../lib/i18n";
 const SHORTCUTS: [keys: string[], label: StringKey][] = [
   [["Ctrl", "K"], "scSearch"],
   [["N"], "scNewPlace"],
+  [["S"], "scSave"],
   [["F"], "scFit"],
   [["Ctrl", "B"], "scSidebar"],
   [["."], "scPanel"],

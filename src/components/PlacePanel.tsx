@@ -8,8 +8,9 @@ import { invalidate, useApi } from "../lib/hooks";
 import { useSettings } from "../lib/settings";
 import { CATEGORIES, CATEGORY_COLORS, CategoryBadge, CategoryIcon, categoryLabel, categoryName } from "./categories";
 import { Avatar, ConfirmDialog, Dropdown, Spinner, useToast } from "./common";
-import { ChevronLeft, Copy, ExternalLink, LinkIcon, MapPin, MoreHorizontal, Navigation, Pencil, Plus, Search, Trash, X } from "./icons";
+import { Bookmark, ChevronLeft, Copy, ExternalLink, LinkIcon, MapPin, MoreHorizontal, Navigation, Pencil, Plus, Search, Trash, X } from "./icons";
 import { StarInput, Stars } from "./Stars";
+import { SaveButton } from "./SavedPage";
 import { PRICED, PRICES, PricePicker, PriceTag, priceLabel, priceSymbol } from "./Price";
 
 export function PlacePanel() {
@@ -317,7 +318,14 @@ function PlaceDetails({ id }: { id: string }) {
               </a>
             </div>
           )}
+          {place.savedBy.length > 0 && (
+            <div className="place-line">
+              <Bookmark size={14} />
+              <span>{place.savedBy.length === 1 ? t("wantsToGo", { name: place.savedBy[0] }) : t("wantToGo", { names: f.list(place.savedBy) })}</span>
+            </div>
+          )}
           <div className="place-actions">
+            <SaveButton place={place} />
             <a
               className="text-button"
               href={`https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lng}`}
@@ -470,7 +478,7 @@ function PlaceForm({ draft }: { draft: Draft }) {
           try {
             const saved = editing
               ? await api<Place>(`/app/places/${draft.id}`, { method: "PATCH", body: fields })
-              : await api<Place>("/app/places", { body: { ...fields, rating: draft.rating || null, comment: draft.comment } });
+              : await api<Place>("/app/places", { body: { ...fields, rating: draft.save ? null : draft.rating || null, comment: draft.comment, save: draft.save } });
             invalidate("/app/places");
             reloadPlaces();
             setDraft(null);
@@ -544,10 +552,18 @@ function PlaceForm({ draft }: { draft: Draft }) {
         </section>
         {!editing && (
           <section className="panel-section">
-            <div className="panel-subtitle">{t("ratingAndComment")}</div>
-            <span className="small muted">{t("ratingOptional")}</span>
-            <StarInput value={draft.rating} onChange={(rating) => set({ rating })} clearable />
-            {draft.rating > 0 && (
+            <label className="checkbox">
+              <input type="checkbox" checked={draft.save} onChange={(e) => set({ save: e.target.checked })} />
+              {t("notBeenYet")}
+            </label>
+            {!draft.save && (
+              <>
+                <div className="panel-subtitle">{t("ratingAndComment")}</div>
+                <span className="small muted">{t("ratingOptional")}</span>
+                <StarInput value={draft.rating} onChange={(rating) => set({ rating })} clearable />
+              </>
+            )}
+            {!draft.save && draft.rating > 0 && (
               <textarea className="text-field" rows={3} maxLength={4000} placeholder={t("reviewPlaceholder")} value={draft.comment} onChange={(e) => set({ comment: e.target.value })} />
             )}
           </section>

@@ -1,17 +1,19 @@
-// Address-bar routing: /p/<id> opens a place (a link to share with friends); the query string holds
-// the filters (?category=cafe&filter=mine).
+// Address-bar routing: /p/<id> opens a place (a link to share with friends), /saved is the to-do
+// list; the query string holds the filters (?category=cafe&filter=mine).
 
 import { useCallback, useEffect, useState } from "react";
 
-export type Route = { name: "map"; place?: string };
+export type Route = { name: "map" | "saved"; place?: string };
 
 export function parseRoute(path: string): Route {
   const parts = path.replace(/^\/+|\/+$/g, "").split("/").map(decodeURIComponent);
   if (parts[0] === "p" && parts[1] && /^\d+$/.test(parts[1])) return { name: "map", place: parts[1] };
+  if (parts[0] === "saved") return { name: "saved" };
   return { name: "map" };
 }
 
 export function routePath(r: Route): string {
+  if (r.name === "saved") return "/saved";
   return r.place ? `/p/${encodeURIComponent(r.place)}` : "/";
 }
 

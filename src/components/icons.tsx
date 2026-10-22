@@ -282,3 +282,9 @@ export const Smile = (p: P) => (
     <path d="M15 9h.01" />
   </Icon>
 );
+export const Bookmark = (p: P & { filled?: boolean }) => (
+  <Icon size={p.size}>
+    <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" fill={p.filled ? "currentColor" : "none"} />
+  </Icon>
+);
+export const CircleCheck = (p: P) => <Icon {...p}><circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" /></Icon>;

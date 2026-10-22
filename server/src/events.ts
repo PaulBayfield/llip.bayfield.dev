@@ -5,7 +5,7 @@ import { sql } from "./db.ts";
 import type { User } from "./users.ts";
 
 export interface Change {
-  kind: "place" | "review";
+  kind: "place" | "review" | "save";
   action: "created" | "updated" | "deleted";
   placeId: string;
   /** The place's name, for "Camille added Septime". */

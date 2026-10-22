@@ -22,7 +22,11 @@ const PLACE_COLUMNS = (userId: string) => sql`
   p.created_by, coalesce(nullif(u.name, ''), u.id) AS created_by_name, p.created_at, p.updated_at,
   (SELECT round(avg(r.rating)::numeric, 2)::float FROM reviews r WHERE r.place_id = p.id) AS rating,
   (SELECT count(*)::int FROM reviews r WHERE r.place_id = p.id) AS review_count,
-  (SELECT r.rating FROM reviews r WHERE r.place_id = p.id AND r.user_id = ${userId}) AS my_rating`;
+  (SELECT r.rating FROM reviews r WHERE r.place_id = p.id AND r.user_id = ${userId}) AS my_rating,
+  (SELECT s.created_at FROM saves s WHERE s.place_id = p.id AND s.user_id = ${userId}) AS saved_at,
+  (SELECT coalesce(array_agg(coalesce(nullif(su.name, ''), su.id) ORDER BY s.created_at), '{}')
+     FROM saves s JOIN users su ON su.id = s.user_id
+     WHERE s.place_id = p.id AND s.user_id <> ${userId}) AS saved_by`;
 
 const isId = (id: string) => /^\d{1,18}$/.test(id);
 
@@ -99,6 +103,8 @@ api.post("/places", async (c) => {
   const id = await sql.begin(async (tx) => {
     const [{ id }] = await tx<{ id: string }[]>`INSERT INTO places ${tx({ ...place, createdBy: user.id })} RETURNING id::text`;
     if (rating) await tx`INSERT INTO reviews (place_id, user_id, rating, comment) VALUES (${id}, ${user.id}, ${rating}, ${str(b.comment, 4000)})`;
+    // "Not been yet": straight onto the to-do list.
+    if (b.save === true) await tx`INSERT INTO saves (place_id, user_id) VALUES (${id}, ${user.id})`;
     return id;
   });
   await publish(user, { kind: "place", action: "created", placeId: id, name: place.name as string });
@@ -157,6 +163,31 @@ api.delete("/places/:id/review", async (c) => {
     WHERE r.place_id = ${id} AND r.user_id = ${c.get("user").id} AND p.id = r.place_id
     RETURNING p.name`;
   if (gone) await publish(c.get("user"), { kind: "review", action: "deleted", placeId: id, name: gone.name });
+  return c.json({ ok: true });
+});
+
+// --- To-do list: places someone wants to go to ---
+
+api.put("/places/:id/save", async (c) => {
+  const user = c.get("user");
+  const id = c.req.param("id");
+  if (!isId(id)) throw new HttpError(404, "Not found");
+  const [place] = await sql<{ name: string }[]>`SELECT name FROM places WHERE id = ${id}`;
+  if (!place) throw new HttpError(404, "This place doesn't exist anymore");
+  const added = await sql`INSERT INTO saves (place_id, user_id) VALUES (${id}, ${user.id}) ON CONFLICT DO NOTHING RETURNING 1`;
+  if (added.length) await publish(user, { kind: "save", action: "created", placeId: id, name: place.name });
+  return c.json({ ok: true });
+});
+
+api.delete("/places/:id/save", async (c) => {
+  const user = c.get("user");
+  const id = c.req.param("id");
+  if (!isId(id)) throw new HttpError(404, "Not found");
+  const [gone] = await sql<{ name: string }[]>`
+    DELETE FROM saves s USING places p
+    WHERE s.place_id = ${id} AND s.user_id = ${user.id} AND p.id = s.place_id
+    RETURNING p.name`;
+  if (gone) await publish(user, { kind: "save", action: "deleted", placeId: id, name: gone.name });
   return c.json({ ok: true });
 });
 

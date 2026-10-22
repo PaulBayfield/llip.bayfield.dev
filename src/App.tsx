@@ -9,6 +9,7 @@ import { Sidebar } from "./components/Sidebar";
 import { SignIn } from "./components/SignIn";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { SearchDialog } from "./components/SearchDialog";
+import { SavedPage } from "./components/SavedPage";
 import { Toolbar } from "./components/Toolbar";
 import { MapView } from "./components/MapView";
 import { PlacePanel } from "./components/PlacePanel";
@@ -65,6 +66,7 @@ const emptyDraft = (patch?: Partial<Draft>): Draft => ({
   price: null,
   rating: 0,
   comment: "",
+  save: false,
   ...patch,
 });
 
@@ -148,7 +150,7 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
   }, [r]);
 
   const sidebarVisible = mobile ? drawer : settings.sidebar;
-  const panelVisible = !!draft || (mobile ? mobilePanel || !!r.place : settings.panel);
+  const panelVisible = !!draft || (r.name === "map" && (mobile ? mobilePanel || !!r.place : settings.panel));
   const toggleSidebar = () => (mobile ? setDrawer((d) => !d) : update({ sidebar: !settings.sidebar }));
   const togglePanel = () => {
     if (draft) return setDraftState(null);
@@ -186,8 +188,21 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
       .catch(() => {});
   };
 
+  const toggleSave = async (p: Place) => {
+    try {
+      await api(`/app/places/${p.id}/save`, { method: p.savedAt ? "DELETE" : "PUT" });
+      invalidate("/app/places");
+      placesReq.reload();
+      toast(p.savedAt ? t("unsaved") : t("savedToList"));
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  };
+
   const startDraft = (patch?: Partial<Draft>) => {
     setMenu(null);
+    // The form picks its spot on the map.
+    if (r.name !== "map") router.navigate({ name: "map" });
     setDraftState(emptyDraft(patch));
     if (mobile) setDrawer(false);
   };
@@ -225,6 +240,7 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
     panelVisible,
     togglePanel,
     openSearch: () => setSearchOpen(true),
+    toggleSave,
   };
 
   // The same keys as Calendar and Notes.
@@ -272,7 +288,11 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
       else if (k === "/") setSearchOpen(true);
       else if (k === ".") togglePanel();
       else if (k === "n" && !draft) startDraft();
-      else if (k === "f") map?.fitPlaces(visible);
+      else if (k === "f" && r.name === "map") map?.fitPlaces(visible);
+      else if (k === "s" && r.place) {
+        const open = placesReq.data?.find((p) => p.id === r.place);
+        if (open) void toggleSave(open);
+      }
       else return;
       e.preventDefault();
     };
@@ -280,7 +300,7 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const title = category ? t(categoryLabel(category)) : list === "mine" ? t("myPlaces") : list === "unrated" ? t("toTry") : list === "top" ? t("topRated") : t("map");
+  const title = r.name === "saved" ? t("toDo") : category ? t(categoryLabel(category)) : list === "mine" ? t("myPlaces") : list === "unrated" ? t("toTry") : list === "top" ? t("topRated") : t("map");
 
   return (
     <AppContext.Provider value={value}>
@@ -304,6 +324,7 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
               onReady={setMap}
             />
             {draft && draft.lat === null && <div className="map-hint">{t("pickOnMap")}</div>}
+            {r.name === "saved" && <SavedPage />}
             {menu && <MapMenu at={menu} onClose={() => setMenu(null)} onAdd={() => startDraft({ lat: menu.lat, lng: menu.lng })} onReverse={moveDraft} />}
           </div>
         </main>

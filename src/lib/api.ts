@@ -63,6 +63,10 @@ export interface Place {
   rating: number | null;
   reviewCount: number;
   myRating: number | null;
+  /** When I saved it to my to-do list; null if I didn't. */
+  savedAt: string | null;
+  /** The others who saved it, oldest first. */
+  savedBy: string[];
 }
 
 export interface Review {

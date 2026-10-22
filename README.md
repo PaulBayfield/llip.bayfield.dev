@@ -54,6 +54,7 @@ Key features:
 - **The map:** a MapLibre globe (as on [maps.bayfield.dev](https://maps.bayfield.dev)) with CARTO base maps that follow the theme. Places are coloured by category and grouped when zoomed out. On opening, the map centres on the area with the most places
 - **Places:** name, category (restaurant, café, bar, sight, museum, nature, shop, stay, other), address, link and, for restaurants, cafés, bars and stays, a price level from € to €€€€ (as on Google Maps). Add one with the address search, a click or a right-click on the map; drag the pin to adjust. Their author (or an admin) can edit or delete them
 - **Ratings and comments:** one review per person and place, 0.5 to 5 stars in half stars (4.5) with an optional comment. Places show the average and everyone's reviews
+- **To-do list** (`/saved`): save the places you want to try ("Not been yet" when adding one, or Save on a place). They're grouped by category; rating one moves it to Done. "Everyone" shows what the whole group wants to try, and who
 - **Lists and filters:** all places, the ones you added, the ones you haven't rated yet, the top rated (4 stars and up), and per category. The side panel lists the places in view (or everywhere), sorted by date, rating, name or distance, and filtered by price
 - **Live:** whatever a friend adds, edits, deletes or rates shows up at once on every open screen, with a notice when someone adds or rates a place (Server-Sent Events over PostgreSQL `LISTEN/NOTIFY`)
 - **Shareable links:** `/p/<id>` opens a place
@@ -187,6 +188,7 @@ The same keys as Calendar, Notes and DevTime.
 |---|---|
 | `Ctrl+K` or `/` | Search places, categories, addresses, settings |
 | `N` | Add a place |
+| `S` | Save the open place to your to-do list (or take it off) |
 | `F` | Show all places (with the current filters) |
 | `Ctrl+B` (or `\`) · `.` | Toggle sidebar · side panel |
 | `Ctrl+,` | Settings |

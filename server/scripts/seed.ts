@@ -61,5 +61,30 @@ for (const p of PLACES) {
   }
 }
 
-console.log(`Seeded ${USERS.length} users and ${PLACES.length} places. Sign in as "demo" (DEV_LOGIN_USER=demo).`);
+// Everyone's to-do list (a saved place someone already rated counts as done).
+const SAVES: [user: string, place: string, daysAgo: number][] = [
+  ["demo", "Canal Saint-Martin", 11],
+  ["demo", "Coutume Café", 2],
+  ["demo", "Hôtel Amour", 9],
+  ["demo", "Mont Saint-Michel", 60],
+  ["demo", "Calanque d'En-Vau", 45],
+  ["demo", "Tate Modern", 30],
+  ["demo", "Musée Rodin", 15],
+  ["demo", "Du Pain et des Idées", 39],
+  ["camille", "Coutume Café", 2],
+  ["camille", "Fushimi Inari Taisha", 100],
+  ["camille", "Musée Rodin", 14],
+  ["hugo", "Musée Rodin", 12],
+  ["hugo", "Mont Saint-Michel", 50],
+  ["lea", "Le Syndicat", 20],
+  ["lea", "Calanque d'En-Vau", 40],
+];
+for (const [user, name, days] of SAVES) {
+  await sql`
+    INSERT INTO saves (place_id, user_id, created_at)
+    SELECT id, ${user}, ${new Date(Date.now() - days * DAY)} FROM places WHERE name = ${name}
+    ON CONFLICT DO NOTHING`;
+}
+
+console.log(`Seeded ${USERS.length} users, ${PLACES.length} places and ${SAVES.length} saves. Sign in as "demo" (DEV_LOGIN_USER=demo).`);
 await sql.end();

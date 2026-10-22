@@ -2,7 +2,7 @@ import { useRef, type CSSProperties, type ReactNode } from "react";
 import { useApp, matches, type ListFilter } from "../lib/app";
 import { useSettings } from "../lib/settings";
 import { CATEGORIES, CATEGORY_COLORS, CategoryIcon, categoryLabel } from "./categories";
-import { MapIcon, PanelLeft, Search, Smile, Star, UserIcon } from "./icons";
+import { Bookmark, MapIcon, PanelLeft, Search, Smile, Star, UserIcon } from "./icons";
 
 const MIN_W = 200;
 const MAX_W = 480;
@@ -11,7 +11,14 @@ const DEFAULT_W = 248;
 /** Same layout as Calendar's and Notes' sidebars: toggle and search on top, then the lists. */
 export function Sidebar() {
   const { t, f, settings } = useSettings();
-  const { me, places, category, list, setQuery, toggleSidebar, openSearch, openPlace, route, map } = useApp();
+  const { me, places, category, list, query, navigate, toggleSidebar, openSearch, openPlace, route, map } = useApp();
+  const onMap = route.name === "map";
+  /** Filters apply to the map: they bring you back to it from the to-do page. */
+  const filter = (patch: Record<string, string | undefined>) => {
+    const next = Object.entries({ ...query, ...patch }).filter((e): e is [string, string] => e[1] !== undefined);
+    navigate({ name: "map" }, Object.fromEntries(next));
+  };
+  const todo = (places ?? []).filter((p) => p.savedAt && p.myRating === null).length;
   const all = places ?? [];
   const count = (l: ListFilter) => all.filter((p) => matches(p, me, null, l)).length;
   const lists: { id: ListFilter; label: string; icon: ReactNode }[] = [
@@ -36,11 +43,17 @@ export function Sidebar() {
       </div>
 
       <nav className="sidebar-nav">
+        <button className={`sidebar-row${route.name === "saved" ? " active" : ""}`} onClick={() => navigate({ name: "saved" }, {})}>
+          <Bookmark />
+          <span className="row-label">{t("toDo")}</span>
+          <span className="row-meta">{todo ? f.number(todo) : ""}</span>
+        </button>
+        <div className="sidebar-separator" />
         {lists.map((l) => (
           <button
             key={l.id}
-            className={`sidebar-row${list === l.id && !category ? " active" : ""}`}
-            onClick={() => setQuery({ filter: l.id === "all" ? undefined : l.id, category: undefined })}
+            className={`sidebar-row${onMap && list === l.id && !category ? " active" : ""}`}
+            onClick={() => filter({ filter: l.id === "all" ? undefined : l.id, category: undefined })}
           >
             {l.icon}
             <span className="row-label">{l.label}</span>
@@ -58,8 +71,8 @@ export function Sidebar() {
             return (
               <button
                 key={c}
-                className={`sidebar-row${category === c ? " active" : ""}${n === 0 ? " empty" : ""}`}
-                onClick={() => setQuery({ category: category === c ? undefined : c })}
+                className={`sidebar-row${onMap && category === c ? " active" : ""}${n === 0 ? " empty" : ""}`}
+                onClick={() => filter({ category: onMap && category === c ? undefined : c })}
                 style={{ "--c": CATEGORY_COLORS[c] } as CSSProperties}
               >
                 <span className="category-icon-tinted">

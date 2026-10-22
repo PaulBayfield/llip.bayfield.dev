@@ -88,6 +88,15 @@ const MIGRATIONS: string[] = [
   /* 3: price level, as on Google Maps: 1 (€) to 4 (€€€€), or unknown */ `
   ALTER TABLE places ADD COLUMN price smallint CHECK (price BETWEEN 1 AND 4);
   `,
+  /* 4: places people want to go to (the "À faire" list); one row per person and place */ `
+  CREATE TABLE saves (
+    place_id bigint NOT NULL REFERENCES places(id) ON DELETE CASCADE,
+    user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (place_id, user_id)
+  );
+  CREATE INDEX saves_user ON saves(user_id);
+  `,
 ];
 
 export async function migrate() {

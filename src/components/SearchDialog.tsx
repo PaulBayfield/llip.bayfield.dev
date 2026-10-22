@@ -7,7 +7,7 @@ import { useApp, type SettingsPage } from "../lib/app";
 import { useSettings } from "../lib/settings";
 import type { StringKey } from "../lib/i18n";
 import { CATEGORIES, CategoryBadge, CategoryIcon, categoryLabel } from "./categories";
-import { Gear, MapPin, Plus, Search } from "./icons";
+import { Bookmark, Gear, MapIcon, MapPin, Plus, Search } from "./icons";
 
 interface Result {
   key: string;
@@ -31,7 +31,7 @@ const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
 
 export function SearchDialog({ onClose }: { onClose: () => void }) {
   const { t, f, lang } = useSettings();
-  const { places, openPlace, openSettings, setQuery: setFilters, map, startDraft, server } = useApp();
+  const { places, openPlace, openSettings, setQuery: setFilters, map, startDraft, server, navigate } = useApp();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [addresses, setAddresses] = useState<GeoResult[]>([]);
@@ -64,6 +64,11 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
     };
     const out: Result[] = [];
     const matching = (places ?? []).filter((p) => keep(p.name) || (q && (norm(p.address).includes(q) || keep(t(categoryLabel(p.category))))));
+    const pages: [StringKey, ReactNode, () => void][] = [
+      ["map", <MapIcon size={16} />, () => navigate({ name: "map" })],
+      ["toDo", <Bookmark size={16} />, () => navigate({ name: "saved" }, {})],
+    ];
+    if (q) for (const [label, icon, run] of pages) if (keep(t(label))) out.push({ key: `page:${label}`, section: "pages", title: t(label), icon, run: done(run) });
     for (const p of matching.slice(0, q ? 20 : 8)) {
       out.push({
         key: `place:${p.id}`,
@@ -109,7 +114,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
       }
     }
     return out;
-  }, [q, places, addresses, t, f, openPlace, openSettings, setFilters, map, startDraft, onClose]);
+  }, [q, places, addresses, t, f, openPlace, openSettings, setFilters, map, startDraft, onClose, navigate]);
 
   useEffect(() => setActive(0), [q]);
   useEffect(() => {
