@@ -30,13 +30,17 @@ const lang2 = (lang?: string) => (lang === "fr" ? "fr" : "en");
 
 /** Google place types → our categories, most specific first. */
 const GOOGLE_TYPES: [string[], Category][] = [
-  [["cafe", "coffee_shop", "bakery", "tea_house"], "cafe"],
+  [["bakery", "pastry_shop"], "bakery"],
+  [["cafe", "coffee_shop", "tea_house"], "cafe"],
+  [["movie_theater"], "cinema"],
   [["bar", "pub", "wine_bar", "night_club", "cocktail_bar"], "bar"],
   [["museum", "art_gallery"], "museum"],
+  [["amusement_park", "amusement_center", "bowling_alley", "zoo", "aquarium", "water_park", "escape_room", "ski_resort"], "activity"],
   [["lodging", "hotel", "hostel", "bed_and_breakfast", "campground", "guest_house"], "hotel"],
   [["park", "national_park", "natural_feature", "beach", "hiking_area", "garden"], "nature"],
   [["restaurant", "meal_takeaway", "food", "brunch_restaurant"], "restaurant"],
-  [["tourist_attraction", "historical_landmark", "church", "place_of_worship", "monument", "landmark"], "sight"],
+  [["monument", "historical_landmark", "castle"], "monument"],
+  [["tourist_attraction", "church", "place_of_worship", "landmark"], "sight"],
   [["store", "shopping_mall", "book_store", "clothing_store", "market"], "shop"],
 ];
 const googleCategory = (types: string[] = []): Category | null => GOOGLE_TYPES.find(([ts]) => ts.some((t) => types.includes(t) || types.some((x) => x.endsWith(`_${t}`))))?.[1] ?? null;
@@ -177,10 +181,15 @@ interface PhotonFeature {
 /** A category from OpenStreetMap tags, to pre-fill the form. */
 function osmCategory(key = "", value = ""): Category | null {
   if (key === "amenity" && ["restaurant", "fast_food", "food_court", "ice_cream"].includes(value)) return "restaurant";
+  if (key === "shop" && ["bakery", "pastry"].includes(value)) return "bakery";
   if (key === "amenity" && value === "cafe") return "cafe";
+  if (key === "amenity" && value === "cinema") return "cinema";
   if (key === "amenity" && ["bar", "pub", "biergarten", "nightclub"].includes(value)) return "bar";
   if (key === "tourism" && ["museum", "gallery"].includes(value)) return "museum";
   if (key === "tourism" && ["hotel", "hostel", "guest_house", "motel", "apartment", "camp_site"].includes(value)) return "hotel";
+  if (key === "tourism" && ["theme_park", "zoo", "aquarium"].includes(value)) return "activity";
+  if (key === "leisure" && ["amusement_arcade", "bowling_alley", "escape_game", "water_park", "miniature_golf", "trampoline_park"].includes(value)) return "activity";
+  if (key === "historic" && ["monument", "memorial", "castle", "fort", "city_gate"].includes(value)) return "monument";
   if (key === "tourism" || key === "historic") return "sight";
   if (key === "natural" || (key === "leisure" && ["park", "garden", "nature_reserve", "beach_resort"].includes(value))) return "nature";
   if (key === "shop") return "shop";

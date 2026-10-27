@@ -52,7 +52,7 @@ Llip is a shared map for a group of friends: everyone adds the cafés, restauran
 
 Key features:
 - **The map:** a MapLibre globe (as on [maps.bayfield.dev](https://maps.bayfield.dev)) with CARTO base maps that follow the theme. Places are coloured by category and grouped when zoomed out. On opening, the map centres on the area with the most places
-- **Places:** name, category (restaurant, café, bar, sight, museum, nature, shop, stay, other), address, link and, for restaurants, cafés, bars and stays, a price level from € to €€€€ (as on Google Maps). Add one with the address search, a click or a right-click on the map; drag the pin to adjust. Their author (or an admin) can edit or delete them
+- **Places:** name, category (restaurant, bakery, café, bar, sight, monument, museum, cinema, activity, nature, shop, stay, other), address, link and, for restaurants, cafés, bars and stays, a price level from € to €€€€ (as on Google Maps). Add one with the address search, a click or a right-click on the map; drag the pin to adjust. Their author (or an admin) can edit or delete them
 - **Place details in a popup or the side panel**, as Calendar's events: a frosted-glass popup beside the place on the map that follows it as the map moves (a bottom sheet on phones), or the side panel. Switch from the buttons in their header or in **Settings → Preferences**
 - **Ratings and comments:** one review per person and place, 0.5 to 5 stars in half stars (4.5) with an optional comment. Places show the average and everyone's reviews
 - **To-do list** (`/saved`): save the places you want to try ("Not been yet" when adding one, or Save on a place). They're grouped by category; rating one moves it to Done. "Everyone" shows what the whole group wants to try, and who

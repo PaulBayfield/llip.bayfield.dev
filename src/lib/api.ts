@@ -32,7 +32,7 @@ export function query(params: Record<string, string | number | undefined>): stri
 
 // --- Types (mirroring the server) ---
 
-export const CATEGORIES = ["restaurant", "cafe", "bar", "sight", "museum", "nature", "shop", "hotel", "other"] as const;
+export const CATEGORIES = ["restaurant", "bakery", "cafe", "bar", "sight", "monument", "museum", "cinema", "activity", "nature", "shop", "hotel", "other"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 /** Viewers only look, collaborators add places and review them, admins also manage users. */

@@ -16,7 +16,7 @@ export const sql = postgres(DATABASE_URL, {
 export type Sql = typeof sql;
 
 /** Kinds of places. The app gives each one an icon and a colour. */
-export const CATEGORIES = ["restaurant", "cafe", "bar", "sight", "museum", "nature", "shop", "hotel", "other"] as const;
+export const CATEGORIES = ["restaurant", "bakery", "cafe", "bar", "sight", "monument", "museum", "cinema", "activity", "nature", "shop", "hotel", "other"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 const MIGRATIONS: string[] = [
