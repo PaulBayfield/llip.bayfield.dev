@@ -12,7 +12,7 @@ import type { MapApi } from "../lib/app";
 import { useSettings } from "../lib/settings";
 import { CATEGORIES, CATEGORY_COLORS, categoryImage } from "./categories";
 import { Compass, Locate, Maximize, Minus, Plus } from "./icons";
-import { useToast } from "./common";
+import { Spinner, useToast } from "./common";
 
 const STYLES = {
   light: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
@@ -60,6 +60,7 @@ export function MapView({ places, selected, onSelect, draft, onDraftMove, onCont
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<maplibregl.Map | null>(null);
   const [bearing, setBearing] = useState(0);
+  const [locating, setLocating] = useState(false);
   // The handlers below are attached once; they read the latest props through this.
   const latest = useRef({ places, selected, onSelect, draft, onDraftMove, onContextMenu, closeOnEmptyClick, globe: settings.globe, dark });
   latest.current = { places, selected, onSelect, draft, onDraftMove, onContextMenu, closeOnEmptyClick, globe: settings.globe, dark };
@@ -333,17 +334,26 @@ export function MapView({ places, selected, onSelect, draft, onDraftMove, onCont
         )}
         <button
           className="map-control"
-          title={t("locateMe")}
-          aria-label={t("locateMe")}
-          onClick={() =>
+          title={t(locating ? "locating" : "locateMe")}
+          aria-label={t(locating ? "locating" : "locateMe")}
+          aria-busy={locating}
+          disabled={locating}
+          onClick={() => {
+            setLocating(true);
             navigator.geolocation.getCurrentPosition(
-              (pos) => map?.flyTo({ center: [pos.coords.longitude, pos.coords.latitude], zoom: 14 }),
-              () => toast(t("locationDenied"), "error"),
+              (pos) => {
+                setLocating(false);
+                map?.flyTo({ center: [pos.coords.longitude, pos.coords.latitude], zoom: 14 });
+              },
+              () => {
+                setLocating(false);
+                toast(t("locationDenied"), "error");
+              },
               { enableHighAccuracy: true, timeout: 10_000 },
-            )
-          }
+            );
+          }}
         >
-          <Locate />
+          {locating ? <Spinner /> : <Locate />}
         </button>
         <button
           className="map-control"

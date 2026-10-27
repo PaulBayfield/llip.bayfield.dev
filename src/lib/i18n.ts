@@ -144,6 +144,7 @@ const en = {
   zoomOut: "Zoom out",
   resetNorth: "Reset north",
   locateMe: "Show my location",
+  locating: "Finding your location…",
   fitAll: "Show all places",
   locationDenied: "Couldn't get your location",
   // Common
@@ -400,6 +401,7 @@ const fr: Record<StringKey, string> = {
   zoomOut: "Zoom arrière",
   resetNorth: "Remettre le nord en haut",
   locateMe: "Afficher ma position",
+  locating: "Recherche de votre position…",
   fitAll: "Afficher tous les lieux",
   locationDenied: "Impossible d'obtenir votre position",
   showAll: "Afficher les {n}",

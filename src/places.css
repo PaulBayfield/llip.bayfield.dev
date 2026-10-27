@@ -50,6 +50,13 @@
   border-radius: 8px;
   box-shadow: var(--shadow);
 }
+.map-control:disabled {
+  cursor: progress;
+}
+.map-control .spinner {
+  width: 16px;
+  height: 16px;
+}
 .map-control:hover {
   background: color-mix(in srgb, var(--text) 6%, var(--bg-elevated));
 }
