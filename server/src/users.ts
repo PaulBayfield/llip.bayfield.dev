@@ -13,6 +13,8 @@ export interface User {
   email: string | null;
   oidcSub: string | null;
   role: Role;
+  /** Custom instructions for the assistant (MCP), written by the user. */
+  instructions: string;
   createdAt: Date;
   lastSeenAt: Date | null;
 }
@@ -31,6 +33,7 @@ export function meView(u: User) {
     role: u.role,
     /** False for accounts created by an admin until their first sign-in. */
     ssoLinked: !!u.oidcSub,
+    instructions: u.instructions,
     createdAt: u.createdAt,
   };
 }

@@ -37,6 +37,7 @@ This is a personal project built for my own use, not a polished product: expect 
   - [Environment Variables](#environment-variables)
   - [Running Locally](#running-locally)
 - [🔐 • Sign-in & Security](#--sign-in--security)
+- [🤖 • Assistant (MCP)](#--assistant-mcp)
 - [⌨️ • Keyboard Shortcuts](#️--keyboard-shortcuts)
 - [🗺️ • Map Data](#️--map-data)
 - [❤️ • Health Check](#️--health-check)
@@ -62,6 +63,8 @@ Key features:
 - **Search** (`Ctrl+K`): places, categories, addresses (and add the result as a new place), settings
 - **Sign in with Authentik** (OIDC) only: no Llip passwords; MFA is Authentik's job. See and sign out your devices
 - **Themes:** System, Light, Dark, Rosé Pine, Rosé Pine Dawn. UI in English or French
+- **Profile stats** (Settings → Profile): visits, average rating compared to your friends, to-do and done, places added, usual price, visits per month, the categories you go to, how you rate, the words that come back in your comments and your favourites
+- **Assistant (MCP):** connect Claude (or any MCP client) to Llip with a personal token. It reads your taste profile and everyone else's, searches places, recommends ones you haven't been to and manages your to-do list, following your **custom instructions** (Settings → Assistant)
 - Export every place and review as GeoJSON
 
 
@@ -186,6 +189,29 @@ Set `OIDC_*` to sign in with Authentik (add `http://localhost:1440/api/auth/oidc
 - Cookie-authenticated writes must come from Llip's own origin; a strict Content-Security-Policy (its own origin, plus CARTO for the map); rate limits on adding places and on the address search.
 
 
+## 🤖 • Assistant (MCP)
+
+Llip is a [Model Context Protocol](https://modelcontextprotocol.io) server at `/api/mcp` (Streamable HTTP, stateless, JSON responses). In **Settings → Assistant**, create a token (one per client), then:
+
+```sh
+claude mcp add --transport http llip https://llip.bayfield.dev/api/mcp --header "Authorization: Bearer llip_…"
+```
+
+Other clients take the same URL and header in their MCP settings. A token acts as you; only its hash is stored, and deleting it cuts the client off at once.
+
+| Tool | What it does |
+|---|---|
+| `get_profile` | Someone's taste profile (yours by default): stats, favourite and least liked places, categories, price levels, how they rate compared to their friends, the words in their comments, their to-do list. Yours includes your custom instructions |
+| `list_friends` | Everyone on the server, with their places, visits and to-do counts |
+| `search_places` | By name, address or comment, category, rating, price, distance, visited or not |
+| `get_place` | One place with everyone's reviews |
+| `get_todo_list` | Someone's to-do list, and what they've done since |
+| `recommend_places` | Places you haven't been to, ranked from your taste, your friends' ratings and the to-do lists, with the reasons |
+| `add_to_todo_list` / `remove_from_todo_list` | Your to-do list (the only writes) |
+
+Your **custom instructions** (diet, budget, language…) are sent as the server's instructions when a client connects, and as the `llip://instructions` resource; your profile is also the `llip://profile/me` resource.
+
+
 ## ⌨️ • Keyboard Shortcuts
 
 The same keys as Calendar, Notes and DevTime.
@@ -244,6 +270,8 @@ llip.bayfield.dev/
 │   │   ├── index.ts            # Routes, security headers, static hosting
 │   │   ├── auth.ts             # Sessions and Authentik (OIDC) sign-in
 │   │   ├── api.ts              # Places, reviews, address search, profile, admin
+│   │   ├── profile.ts          # Profiles: stats and taste from reviews, comments, to-do lists
+│   │   ├── mcp.ts              # The MCP server for assistants
 │   │   ├── updates.ts          # GitHub release check
 │   │   └── db.ts               # Schema migrations
 │   └── scripts/                # Dev database and demo data

@@ -102,6 +102,20 @@ const MIGRATIONS: string[] = [
   UPDATE users SET role = 'admin' WHERE is_admin;
   ALTER TABLE users DROP COLUMN is_admin;
   `,
+  /* 6: the assistant (MCP): custom instructions per person, and personal tokens for MCP clients */ `
+  ALTER TABLE users ADD COLUMN instructions text NOT NULL DEFAULT '';
+
+  -- Only the token's SHA-256 is stored; the token itself is shown once, when it's created.
+  CREATE TABLE api_tokens (
+    id text PRIMARY KEY,
+    token_hash text NOT NULL UNIQUE,
+    user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name text NOT NULL DEFAULT '',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    last_used_at timestamptz
+  );
+  CREATE INDEX api_tokens_user ON api_tokens(user_id);
+  `,
 ];
 
 export async function migrate() {

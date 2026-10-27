@@ -5,7 +5,9 @@ import { streamSSE } from "hono/streaming";
 import { sql, CATEGORIES, type Category } from "./db.ts";
 import { APP_VERSION, UPDATE_CHECK, oidc } from "./config.ts";
 import { requireAdmin, requireCollaborator, requireUser, signOutEverywhere, type AppEnv } from "./auth.ts";
-import { sha256 } from "./crypto.ts";
+import { randomToken, sha256 } from "./crypto.ts";
+import { TOKEN_PREFIX } from "./mcp.ts";
+import { buildProfile } from "./profile.ts";
 import { HttpError, bad, body, rateLimit, str } from "./http.ts";
 import { RELEASES_URL, updateStatus } from "./updates.ts";
 import { publish, subscribe } from "./events.ts";
@@ -254,6 +256,8 @@ api.patch("/profile", async (c) => {
     }
     patch.email = email || null;
   }
+  // For the assistant (MCP): kept as written, line breaks included.
+  if (b.instructions !== undefined) patch.instructions = typeof b.instructions === "string" ? b.instructions.trim().slice(0, 4000) : "";
   if (Object.keys(patch).length === 0) return c.json(meView(user));
   await sql`UPDATE users SET ${sql(patch)} WHERE id = ${user.id}`;
   return c.json(meView((await getUser(user.id))!));
@@ -269,6 +273,39 @@ api.post("/profile/delete-account", async (c) => {
   }
   // Places they added stay for the others; their reviews go with them.
   await sql`DELETE FROM users WHERE id = ${user.id}`;
+  return c.json({ ok: true });
+});
+
+/** Someone's taste and stats, from their reviews, comments and to-do list (see profile.ts). Everyone's is visible, as their reviews are. */
+api.get("/profiles/:id", async (c) => {
+  const me = c.get("user");
+  const profile = await buildProfile(c.req.param("id"), c.req.param("id") === me.id);
+  if (!profile) throw new HttpError(404, "This user doesn't exist anymore");
+  return c.json(profile);
+});
+
+// --- Assistant (MCP) tokens: what MCP clients sign in with ---
+
+api.get("/tokens", async (c) =>
+  c.json(await sql`SELECT id, name, created_at, last_used_at FROM api_tokens WHERE user_id = ${c.get("user").id} ORDER BY created_at DESC`),
+);
+
+/** The token itself is only in this response: the database keeps its hash. */
+api.post("/tokens", async (c) => {
+  const user = c.get("user");
+  rateLimit(c, "new-token", 20, 60 * 60_000);
+  const [{ count }] = await sql<{ count: number }[]>`SELECT count(*)::int AS count FROM api_tokens WHERE user_id = ${user.id}`;
+  if (count >= 20) throw bad("You have 20 tokens already: delete one you don't use");
+  const token = TOKEN_PREFIX + randomToken();
+  const [row] = await sql`
+    INSERT INTO api_tokens (id, token_hash, user_id, name)
+    VALUES (${randomToken(9)}, ${sha256(token)}, ${user.id}, ${str((await body(c)).name, 60) || "MCP"})
+    RETURNING id, name, created_at, last_used_at`;
+  return c.json({ ...row, token }, 201);
+});
+
+api.delete("/tokens/:id", async (c) => {
+  await sql`DELETE FROM api_tokens WHERE id = ${c.req.param("id")} AND user_id = ${c.get("user").id}`;
   return c.json({ ok: true });
 });
 

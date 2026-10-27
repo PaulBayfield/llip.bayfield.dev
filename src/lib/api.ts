@@ -48,6 +48,8 @@ export interface Me {
   email: string | null;
   role: Role;
   ssoLinked: boolean;
+  /** Custom instructions for the assistant (MCP). */
+  instructions: string;
   createdAt: string;
 }
 
@@ -166,4 +168,56 @@ export interface AdminUser {
   lastSeenAt: string | null;
   places: number;
   reviews: number;
+}
+
+/** A visit (review) with its place, in a profile. */
+export interface ProfileVisit {
+  placeId: string;
+  name: string;
+  category: Category;
+  price: number | null;
+  address: string;
+  rating: number;
+  comment: string;
+  visitedAt: string;
+}
+
+/** GET /app/profiles/:id: someone's taste and stats, from their reviews, comments and to-do list. */
+export interface Profile {
+  user: { id: string; name: string; role: Role; memberSince: string; lastSeen: string | null };
+  stats: {
+    placesAdded: number;
+    visits: number;
+    comments: number;
+    averageRating: number | null;
+    /** How much higher (or lower) they rate than the others, on the same places. */
+    comparedToFriends: number | null;
+    firstVisit: string | null;
+    lastVisit: string | null;
+    visitsLast30Days: number;
+    ratings: { stars: number; count: number }[];
+    /** The last 12 months, oldest first ("2026-10"). */
+    activity: { month: string; visits: number }[];
+    todo: { open: number; done: number; byCategory: { category: Category; count: number }[] };
+  };
+  taste: {
+    categories: { category: Category; visits: number; averageRating: number }[];
+    prices: { price: number; visits: number; averageRating: number }[];
+    averagePrice: number | null;
+    favourites: ProfileVisit[];
+    leastLiked: ProfileVisit[];
+    keywords: { word: string; count: number }[];
+    recentComments: ProfileVisit[];
+  };
+  /** Only in your own. */
+  instructions?: string;
+}
+
+/** A personal token for MCP clients; `token` only comes back once, when it's created. */
+export interface ApiToken {
+  id: string;
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  token?: string;
 }

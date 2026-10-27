@@ -4,7 +4,7 @@ import { createContext, useContext } from "react";
 import type { Category, Me, Place, ServerInfo } from "./api";
 import type { Route } from "./router";
 
-export type SettingsPage = "profile" | "preferences" | "security" | "data" | "shortcuts" | "users" | "about";
+export type SettingsPage = "profile" | "preferences" | "security" | "assistant" | "data" | "shortcuts" | "users" | "about";
 
 /** The sidebar's lists: everything, places I added, places I haven't rated, 4 stars and up. */
 export type ListFilter = "all" | "mine" | "unrated" | "top";

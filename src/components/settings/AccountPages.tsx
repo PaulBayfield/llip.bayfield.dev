@@ -7,6 +7,7 @@ import type { StringKey } from "../../lib/i18n";
 import { ConfirmDialog, useToast } from "../common";
 import { Download } from "../icons";
 import { PageHeader, Row, Switch, useSaveProfile } from "./common";
+import { ProfileStats } from "./ProfileStats";
 
 // --- Profile ---
 
@@ -55,6 +56,7 @@ export function ProfilePage() {
           </form>
         </Row>
       </section>
+      <ProfileStats userId={me.id} />
       <section className="settings-rows">
         <Row label={t("deleteAccount")} hint={t("deleteAccountHint")}>
           <button className="text-button danger" onClick={() => setDeleting(true)}>

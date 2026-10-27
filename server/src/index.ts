@@ -12,6 +12,7 @@ import { DEV_LOGIN_USER, DIST_DIR, GEOCODER_URL, GOOGLE_MAPS_API_KEY, PORT, PUBL
 import { migrate, sql } from "./db.ts";
 import { api } from "./api.ts";
 import { authRoutes, sameOrigin } from "./auth.ts";
+import { mcp } from "./mcp.ts";
 import { HttpError } from "./http.ts";
 
 await migrate();
@@ -64,6 +65,8 @@ app.get("/api/health", async (c) => {
 
 app.route("/api/auth", authRoutes);
 app.route("/api/app", api);
+// Token-authenticated (no cookie), so the sameOrigin guard lets MCP clients through.
+app.route("/api/mcp", mcp);
 app.all("/api/*", (c) => c.json({ error: "Not found" }, 404));
 
 if (indexHtml) {

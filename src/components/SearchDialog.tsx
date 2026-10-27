@@ -23,6 +23,7 @@ const SETTINGS: { id: SettingsPage; label: StringKey }[] = [
   { id: "profile", label: "profile" },
   { id: "preferences", label: "preferences" },
   { id: "security", label: "security" },
+  { id: "assistant", label: "assistant" },
   { id: "data", label: "data" },
   { id: "shortcuts", label: "shortcuts" },
   { id: "about", label: "about" },
