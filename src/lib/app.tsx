@@ -103,6 +103,9 @@ export function densest<T extends { lat: number; lng: number }>(places: T[], rad
   return best;
 }
 
+/** Two places closer than this (metres) are on the same spot: the server refuses the second one. */
+export const SAME_SPOT_M = 10;
+
 /** Straight-line distance in metres. */
 export function distance(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const rad = Math.PI / 180;

@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { api, canContribute, newGeoSession, query as qs, resolveGeo, type GeoResult, type Located, type Place, type PlaceDetail } from "../lib/api";
-import { distance, useApp, type Draft } from "../lib/app";
+import { SAME_SPOT_M, distance, useApp, type Draft } from "../lib/app";
 import { invalidate, useApi } from "../lib/hooks";
 import { useSettings } from "../lib/settings";
 import { CATEGORIES, CATEGORY_COLORS, CategoryBadge, CategoryIcon, categoryLabel, categoryName } from "./categories";
@@ -501,13 +501,15 @@ function ReviewForm({ placeId, rating: initialRating, comment: initialComment, e
 
 function PlaceForm({ draft }: { draft: Draft }) {
   const { t, lang } = useSettings();
-  const { setDraft, reloadPlaces, openPlace, map, server } = useApp();
+  const { setDraft, reloadPlaces, openPlace, map, server, places } = useApp();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
   const located = draft.lat !== null && draft.lng !== null;
   const editing = !!draft.id;
+  // Another place on this very spot: the server would refuse it, so say so now.
+  const clash = located ? places?.find((p) => p.id !== draft.id && distance(p, { lat: draft.lat!, lng: draft.lng! }) < SAME_SPOT_M) : undefined;
 
   return (
     <>
@@ -523,6 +525,7 @@ function PlaceForm({ draft }: { draft: Draft }) {
         onSubmit={async (e) => {
           e.preventDefault();
           if (!located) return setError(t("pickOnMap"));
+          if (clash) return;
           setBusy(true);
           setError(null);
           const fields = { name: draft.name, category: draft.category, lat: draft.lat, lng: draft.lng, address: draft.address, url: draft.url, price: PRICED.has(draft.category) ? draft.price : null };
@@ -561,10 +564,27 @@ function PlaceForm({ draft }: { draft: Draft }) {
           </section>
         )}
         <section className="panel-section">
-          <div className={`pick-hint${located ? " done" : ""}`}>
-            <MapPin size={14} />
-            <span>{located ? `${t("pickedSpot")} · ${draft.lat!.toFixed(5)}, ${draft.lng!.toFixed(5)}` : t("pickOnMap")}</span>
-          </div>
+          {clash ? (
+            <div className="pick-hint">
+              <MapPin size={14} />
+              <span>{t("sameSpot", { name: clash.name })}</span>
+              <button
+                type="button"
+                className="text-button small"
+                onClick={() => {
+                  setDraft(null);
+                  openPlace(clash.id);
+                }}
+              >
+                {t("openExisting")}
+              </button>
+            </div>
+          ) : (
+            <div className={`pick-hint${located ? " done" : ""}`}>
+              <MapPin size={14} />
+              <span>{located ? `${t("pickedSpot")} · ${draft.lat!.toFixed(5)}, ${draft.lng!.toFixed(5)}` : t("pickOnMap")}</span>
+            </div>
+          )}
           <label className="field">
             {t("placeName")}
             <input className="text-field" value={draft.name} maxLength={120} required autoFocus={editing} onChange={(e) => set({ name: e.target.value })} />
@@ -626,7 +646,7 @@ function PlaceForm({ draft }: { draft: Draft }) {
           <button type="button" className="text-button" onClick={() => setDraft(null)}>
             {t("cancel")}
           </button>
-          <button className="primary-button" disabled={busy || !draft.name.trim() || !located}>
+          <button className="primary-button" disabled={busy || !draft.name.trim() || !located || !!clash}>
             {editing ? t("save") : t("add")}
           </button>
         </div>

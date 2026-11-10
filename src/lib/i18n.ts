@@ -316,6 +316,8 @@ const en = {
   publicClosed: "This map isn't public.",
   signIn: "Sign in",
   seePublicMap: "See the public map",
+  sameSpot: "{name} is already at this spot: move the pin, or open it.",
+  openExisting: "Open it",
 };
 
 export type StringKey = keyof typeof en;
@@ -628,6 +630,8 @@ const fr: Record<StringKey, string> = {
   publicClosed: "Cette carte n'est pas publique.",
   signIn: "Se connecter",
   seePublicMap: "Voir la carte publique",
+  sameSpot: "« {name} » est déjà à cet endroit : déplacez le repère, ou ouvrez-le.",
+  openExisting: "L'ouvrir",
 };
 
 export type Lang = "en" | "fr";

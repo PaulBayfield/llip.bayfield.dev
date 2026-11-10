@@ -647,6 +647,12 @@
 .pick-hint svg {
   flex: none;
 }
+.pick-hint span {
+  flex: 1;
+}
+.pick-hint .text-button {
+  flex: none;
+}
 .address-search {
   display: flex;
   flex-direction: column;

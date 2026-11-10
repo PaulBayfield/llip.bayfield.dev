@@ -2,7 +2,7 @@
 
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import { sql, CATEGORIES, type Category } from "./db.ts";
+import { sql, CATEGORIES, type Category, type Sql } from "./db.ts";
 import { APP_VERSION, UPDATE_CHECK, oidc } from "./config.ts";
 import { requireAdmin, requireCollaborator, requireUser, signOutEverywhere, type AppEnv } from "./auth.ts";
 import { randomToken, sha256 } from "./crypto.ts";
@@ -33,6 +33,27 @@ const PLACE_COLUMNS = (userId: string) => sql`
      WHERE s.place_id = p.id AND s.user_id <> ${userId}) AS saved_by`;
 
 const isId = (id: string) => /^\d{1,18}$/.test(id);
+
+/** Two places closer than this (metres) are on the same spot: the second one is refused. Same value in src/lib/app.tsx. */
+const SAME_SPOT_M = 10;
+
+/**
+ * Refuses a spot another place already takes. Call inside a transaction: the lock makes two
+ * people adding the same place at the same moment wait for each other.
+ */
+async function assertFreeSpot(tx: Sql, lat: number, lng: number, except?: string) {
+  await tx`SELECT pg_advisory_xact_lock(4242003)`;
+  // A cheap box first (10 m is well under 0.001°), then the exact distance.
+  const [hit] = await tx<{ name: string }[]>`
+    SELECT name FROM places
+    WHERE id <> ${except ?? "0"}
+      AND lat BETWEEN ${lat - 0.001} AND ${lat + 0.001}
+      AND 2 * 6371000 * asin(least(1, sqrt(
+            power(sin(radians(lat - ${lat}) / 2), 2) +
+            cos(radians(${lat})) * cos(radians(lat)) * power(sin(radians(lng - ${lng}) / 2), 2)))) < ${SAME_SPOT_M}
+    LIMIT 1`;
+  if (hit) throw new HttpError(409, `"${hit.name}" is already at this spot`);
+}
 
 function parsePlace(b: Record<string, unknown>, partial: boolean) {
   const out: Record<string, unknown> = {};
@@ -105,6 +126,7 @@ api.post("/places", requireCollaborator, async (c) => {
   const place = parsePlace(b, false);
   const rating = b.rating === undefined || b.rating === null ? null : parseRating(b.rating);
   const id = await sql.begin(async (tx) => {
+    await assertFreeSpot(tx as unknown as Sql, place.lat as number, place.lng as number);
     const [{ id }] = await tx<{ id: string }[]>`INSERT INTO places ${tx({ ...place, createdBy: user.id })} RETURNING id::text`;
     if (rating) await tx`INSERT INTO reviews (place_id, user_id, rating, comment) VALUES (${id}, ${user.id}, ${rating}, ${str(b.comment, 4000)})`;
     // "Not been yet": straight onto the to-do list.
@@ -120,7 +142,12 @@ api.patch("/places/:id", requireCollaborator, async (c) => {
   const id = c.req.param("id");
   await assertCanEdit(id, user);
   const patch = parsePlace(await body(c), true);
-  if (Object.keys(patch).length) await sql`UPDATE places SET ${sql(patch)}, updated_at = now() WHERE id = ${id}`;
+  if (Object.keys(patch).length) {
+    await sql.begin(async (tx) => {
+      if (patch.lat !== undefined) await assertFreeSpot(tx as unknown as Sql, patch.lat as number, patch.lng as number, id);
+      await tx`UPDATE places SET ${tx(patch)}, updated_at = now() WHERE id = ${id}`;
+    });
+  }
   const updated = await getPlace(id, user.id);
   await publish(user, { kind: "place", action: "updated", placeId: id, name: updated.name });
   return c.json(updated);
