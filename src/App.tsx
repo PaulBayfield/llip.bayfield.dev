@@ -10,6 +10,7 @@ import { SignIn } from "./components/SignIn";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { SearchDialog } from "./components/SearchDialog";
 import { SavedPage } from "./components/SavedPage";
+import { PublicPage } from "./components/PublicPage";
 import { Toolbar } from "./components/Toolbar";
 import { MapView } from "./components/MapView";
 import { PlaceDetails, PlacePanel } from "./components/PlacePanel";
@@ -30,6 +31,12 @@ export default function App() {
 
 function Root() {
   const router = useRouter();
+  // The public page needs no account: it never asks who is signed in.
+  if (router.route.name === "public") return <PublicPage place={router.route.place} navigate={router.navigate} />;
+  return <SignedIn router={router} />;
+}
+
+function SignedIn({ router }: { router: ReturnType<typeof useRouter> }) {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   // Set by the server when single sign-on fails (it redirects back with ?signin_error=…).
   const [signinError] = useState(() => new URLSearchParams(location.search).get("signin_error"));

@@ -8,6 +8,7 @@ import { requireAdmin, requireCollaborator, requireUser, signOutEverywhere, type
 import { randomToken, sha256 } from "./crypto.ts";
 import { TOKEN_PREFIX } from "./mcp.ts";
 import { buildProfile } from "./profile.ts";
+import { publicPageEnabled, setPublicPage } from "./public.ts";
 import { HttpError, bad, body, rateLimit, str } from "./http.ts";
 import { RELEASES_URL, updateStatus } from "./updates.ts";
 import { publish, subscribe } from "./events.ts";
@@ -351,7 +352,9 @@ api.post("/sessions/revoke-others", async (c) => {
 
 // --- Server ---
 
-api.get("/server", (c) => c.json({ oidc: oidc ? { name: oidc.name, adminGroups: oidc.adminGroups.length > 0 } : null, geocoder, version: APP_VERSION }));
+api.get("/server", async (c) =>
+  c.json({ oidc: oidc ? { name: oidc.name, adminGroups: oidc.adminGroups.length > 0 } : null, geocoder, version: APP_VERSION, publicPage: await publicPageEnabled() }),
+);
 
 /** Whether a newer release is out. `?refresh=1` skips the cache (the "Check for updates" button). */
 api.get("/updates", async (c) => {
@@ -416,6 +419,14 @@ admin.delete("/users/:id", async (c) => {
   if (id === c.get("user").id) throw bad("Delete your own account from your profile");
   await sql`DELETE FROM users WHERE id = ${id}`;
   return c.json({ ok: true });
+});
+
+/** The anonymous public page (/public): on or off. */
+admin.put("/public-page", async (c) => {
+  const b = await body(c);
+  if (typeof b.enabled !== "boolean") throw bad();
+  await setPublicPage(b.enabled);
+  return c.json({ enabled: b.enabled });
 });
 
 api.route("/admin", admin);

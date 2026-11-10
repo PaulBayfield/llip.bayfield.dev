@@ -1,8 +1,8 @@
 // The place popup, the same as Calendar's event popover: a frosted-glass card beside the place's
 // marker on the map (following it as the map moves), a bottom sheet on phones.
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useApp } from "../lib/app";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { AppContext, type MapApi } from "../lib/app";
 import { MOBILE_QUERY, useMediaQuery } from "../lib/hooks";
 
 const MARGIN = 8;
@@ -15,10 +15,13 @@ interface Props {
   lat: number;
   onClose: () => void;
   children: ReactNode;
+  /** Outside the signed-in app (the public page), the map to follow. */
+  map?: MapApi | null;
 }
 
-export function PlacePopover({ lng, lat, onClose, children }: Props) {
-  const { map } = useApp();
+export function PlacePopover({ lng, lat, onClose, children, map: ownMap }: Props) {
+  const app = useContext(AppContext);
+  const map = ownMap ?? app?.map ?? null;
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const sheet = useMediaQuery(MOBILE_QUERY);

@@ -4,9 +4,45 @@ import { useApp } from "../../lib/app";
 import { invalidate, useApi } from "../../lib/hooks";
 import { useSettings } from "../../lib/settings";
 import type { UpdateCheck } from "../../lib/updates";
-import { ConfirmDialog, Dialog, Dropdown, useToast } from "../common";
+import { ConfirmDialog, CopyButton, Dialog, Dropdown, useToast } from "../common";
 import { Check, ExternalLink, MoreHorizontal, Plus } from "../icons";
-import { PageHeader, Row } from "./common";
+import { PageHeader, Row, Switch } from "./common";
+
+/** The anonymous public page (/public): ratings without comments or names, for anyone. */
+export function PublicPageSettings() {
+  const { t } = useSettings();
+  const { server } = useApp();
+  const toast = useToast();
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const on = enabled ?? server?.publicPage ?? false;
+  const url = `${location.origin}/public`;
+  const toggle = async (value: boolean) => {
+    try {
+      await api("/app/admin/public-page", { method: "PUT", body: { enabled: value } });
+      setEnabled(value);
+      invalidate("/app/server");
+      toast(t("saved"));
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  };
+  return (
+    <>
+      <PageHeader title={t("publicPage")} hint={t("publicPageHint")} />
+      <section className="settings-rows">
+        <Row label={t("publicPageEnable")} hint={t("publicPageEnableHint")}>
+          <Switch checked={on} onChange={(v) => void toggle(v)} label={t("publicPageEnable")} />
+        </Row>
+        <Row label={t("publicPageLink")} hint={url} disabled={!on}>
+          <CopyButton text={url} />
+          <a className="icon-button small" href="/public" target="_blank" rel="noreferrer noopener" aria-label={t("publicPage")}>
+            <ExternalLink size={14} />
+          </a>
+        </Row>
+      </section>
+    </>
+  );
+}
 
 export function UsersPage() {
   const { t, f } = useSettings();

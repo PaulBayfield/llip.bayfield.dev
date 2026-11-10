@@ -41,8 +41,11 @@ function savedView(): { center: [number, number]; zoom: number } {
   return { center: [8, 30], zoom: 1.6 };
 }
 
+/** What the map needs of a place (the public page has fewer fields). */
+type MapPlace = Pick<Place, "id" | "name" | "category" | "lat" | "lng">;
+
 interface Props {
-  places: Place[];
+  places: MapPlace[];
   selected: string | null;
   onSelect: (id: string | null) => void;
   /** While adding or editing a place: where its marker is, and clicks move it. */
@@ -375,7 +378,7 @@ export function MapView({ places, selected, onSelect, draft, onDraftMove, onCont
   );
 }
 
-function toGeoJson(places: Place[]): FeatureCollection {
+function toGeoJson(places: MapPlace[]): FeatureCollection {
   return {
     type: "FeatureCollection",
     features: places.map((p) => ({

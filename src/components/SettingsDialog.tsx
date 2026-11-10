@@ -2,9 +2,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useApp, type SettingsPage } from "../lib/app";
 import { useSettings } from "../lib/settings";
 import type { StringKey } from "../lib/i18n";
-import { Database, Info, Keyboard, Shield, Sliders, Sparkles, UserIcon, Users, X } from "./icons";
+import { Database, Globe, Info, Keyboard, Shield, Sliders, Sparkles, UserIcon, Users, X } from "./icons";
 import { DataPage, PreferencesPage, ProfilePage, SecurityPage } from "./settings/AccountPages";
-import { AboutPage, UsersPage } from "./settings/AdminPages";
+import { AboutPage, PublicPageSettings, UsersPage } from "./settings/AdminPages";
 import { AssistantPage } from "./settings/AssistantPage";
 import { PageHeader } from "./settings/common";
 import { ShortcutList } from "./Shortcuts";
@@ -38,7 +38,12 @@ export function SettingsDialog({ page: initialPage, onClose }: { page: SettingsP
       label: "appName",
       items: [
         { id: "shortcuts", label: "shortcuts", icon: <Keyboard />, page: () => <ShortcutsPage /> },
-        ...(me.role === "admin" ? [{ id: "users" as const, label: "users" as const, icon: <Users />, page: () => <UsersPage /> }] : []),
+        ...(me.role === "admin"
+          ? [
+              { id: "users" as const, label: "users" as const, icon: <Users />, page: () => <UsersPage /> },
+              { id: "public" as const, label: "publicPage" as const, icon: <Globe />, page: () => <PublicPageSettings /> },
+            ]
+          : []),
         { id: "about", label: "about", icon: <Info />, page: () => <AboutPage updates={updates} /> },
       ],
     },

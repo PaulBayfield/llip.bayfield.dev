@@ -39,6 +39,11 @@ export function SignIn({ error: initialError, onSignedIn }: { error: string | nu
                 {t("devSignIn")}
               </button>
             )}
+            {config.publicPage && (
+              <a className="text-button large" href="/public">
+                {t("seePublicMap")}
+              </a>
+            )}
           </>
         )}
         {error && <p className="error-text">{error}</p>}

@@ -78,6 +78,21 @@ export interface Place {
   savedBy: string[];
 }
 
+/** GET /public/places: a place on the public page. Anonymous: no names, no comments. */
+export interface PublicPlace {
+  id: string;
+  name: string;
+  category: Category;
+  lat: number;
+  lng: number;
+  address: string;
+  url: string;
+  price: number | null;
+  rating: number | null;
+  /** Everyone's ratings, highest first (the order says nothing about who gave them). */
+  ratings: number[];
+}
+
 export interface Review {
   userId: string;
   userName: string;
@@ -126,6 +141,8 @@ export interface AuthConfig {
   oidc: { name: string } | null;
   /** Local development sign-in (DEV_LOGIN_USER). */
   dev: boolean;
+  /** The anonymous public page (/public) is on. */
+  publicPage: boolean;
 }
 
 /** GET /app/updates: whether a newer release is out on GitHub. */
@@ -146,6 +163,8 @@ export interface ServerInfo {
   /** Which address search answers (Google falls back to Photon); null: none. */
   geocoder: "google" | "photon" | null;
   version: string;
+  /** The anonymous public page (/public) is on. */
+  publicPage: boolean;
 }
 
 export interface Session {

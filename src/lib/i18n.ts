@@ -304,6 +304,18 @@ const en = {
   daysAgo: "{n} days ago",
   liveAdded: "{name} added {place}",
   liveReviewed: "{name} rated {place}",
+  // Public page
+  publicPage: "Public page",
+  publicPageHint: "A map anyone can open without signing in. It shows the places and their ratings, without comments or names.",
+  publicPageEnable: "Make the map public",
+  publicPageEnableHint: "Off, the public link says the map isn't public.",
+  publicPageLink: "Link",
+  publicPlaces: "{n} places",
+  publicRatings: "Ratings",
+  publicAnonymous: "Ratings are anonymous; comments stay private.",
+  publicClosed: "This map isn't public.",
+  signIn: "Sign in",
+  seePublicMap: "See the public map",
 };
 
 export type StringKey = keyof typeof en;
@@ -605,6 +617,17 @@ const fr: Record<StringKey, string> = {
   daysAgo: "il y a {n} jours",
   liveAdded: "{name} a ajouté {place}",
   liveReviewed: "{name} a noté {place}",
+  publicPage: "Page publique",
+  publicPageHint: "Une carte que tout le monde peut ouvrir sans se connecter. Elle montre les lieux et leurs notes, sans les commentaires ni les noms.",
+  publicPageEnable: "Rendre la carte publique",
+  publicPageEnableHint: "Désactivée, le lien public indique que la carte n'est pas publique.",
+  publicPageLink: "Lien",
+  publicPlaces: "{n} lieux",
+  publicRatings: "Notes",
+  publicAnonymous: "Les notes sont anonymes ; les commentaires restent privés.",
+  publicClosed: "Cette carte n'est pas publique.",
+  signIn: "Se connecter",
+  seePublicMap: "Voir la carte publique",
 };
 
 export type Lang = "en" | "fr";

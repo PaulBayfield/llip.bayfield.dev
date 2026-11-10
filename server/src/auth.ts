@@ -10,6 +10,7 @@ import { sql } from "./db.ts";
 import { DEV_LOGIN_USER, PUBLIC_URL, SECURE_COOKIES, SESSION_IDLE_DAYS, oidc } from "./config.ts";
 import { randomToken, sha256 } from "./crypto.ts";
 import { HttpError, clientIp, str } from "./http.ts";
+import { publicPageEnabled } from "./public.ts";
 import { freeUsername, getUser, meView, type User } from "./users.ts";
 
 export interface Session {
@@ -197,7 +198,7 @@ async function oidcUser(claims: Claims): Promise<User> {
 
 export const authRoutes = new Hono<AppEnv>();
 
-authRoutes.get("/config", (c) => c.json({ oidc: oidc ? { name: oidc.name } : null, dev: !!DEV_LOGIN_USER }));
+authRoutes.get("/config", async (c) => c.json({ oidc: oidc ? { name: oidc.name } : null, dev: !!DEV_LOGIN_USER, publicPage: await publicPageEnabled() }));
 
 authRoutes.post("/logout", async (c) => {
   const token = getCookie(c, COOKIE);

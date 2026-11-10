@@ -34,7 +34,7 @@ function CloseButton() {
 }
 
 /** "4,3 · 5 reviews", or "Not rated". */
-function RatingSummary({ place, size = 13 }: { place: Pick<Place, "rating" | "reviewCount">; size?: number }) {
+export function RatingSummary({ place, size = 13 }: { place: Pick<Place, "rating" | "reviewCount">; size?: number }) {
   const { t, f } = useSettings();
   if (place.rating === null) return <span className="rating-summary muted">{t("notRated")}</span>;
   return (
@@ -446,7 +446,7 @@ export function PlaceDetails({ id, variant }: { id: string; variant: "popover" |
   );
 }
 
-const prettyUrl = (url: string) => url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
+export const prettyUrl = (url: string) => url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
 
 function ReviewForm({ placeId, rating: initialRating, comment: initialComment, exists, onSaved }: { placeId: string; rating: number; comment: string; exists: boolean; onSaved: () => void }) {
   const { t } = useSettings();

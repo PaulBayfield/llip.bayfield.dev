@@ -941,3 +941,30 @@
   word-break: break-all;
   user-select: all;
 }
+
+/* ---------- Public page (/public) ---------- */
+
+.public-app {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.public-app > .content {
+  flex: 1;
+  min-height: 0;
+}
+.public-logo {
+  width: 22px;
+  height: 22px;
+}
+.public-ratings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-bottom: 8px;
+}
+.public-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}

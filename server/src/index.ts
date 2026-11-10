@@ -13,6 +13,7 @@ import { migrate, sql } from "./db.ts";
 import { api } from "./api.ts";
 import { authRoutes, sameOrigin } from "./auth.ts";
 import { mcp } from "./mcp.ts";
+import { publicRoutes } from "./public.ts";
 import { HttpError } from "./http.ts";
 
 await migrate();
@@ -67,6 +68,8 @@ app.route("/api/auth", authRoutes);
 app.route("/api/app", api);
 // Token-authenticated (no cookie), so the sameOrigin guard lets MCP clients through.
 app.route("/api/mcp", mcp);
+// No sign-in: the anonymous public page, when an admin turned it on (see public.ts).
+app.route("/api/public", publicRoutes);
 app.all("/api/*", (c) => c.json({ error: "Not found" }, 404));
 
 if (indexHtml) {
