@@ -112,6 +112,7 @@ const tools: McpServer<null>["tools"] = {
 const server: McpServer<null> = {
   name: "llip-public",
   title: "Llip (public map)",
+  analytics: { prefix: "public mcp", path: "/api/public/mcp" },
   tools,
   instructions: () =>
     "Llip is a map shared by a group of friends: the restaurants, cafés, bars, sights and walks they liked, each rated out of 5 (half stars). " +

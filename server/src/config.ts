@@ -122,3 +122,6 @@ export const umami = (() => {
     domains: list("UMAMI_DOMAINS"),
   };
 })();
+
+/** With Umami on: also count the MCP servers' connections and tool calls, from the server (see analytics.ts). */
+export const UMAMI_TRACK_MCP = process.env.UMAMI_TRACK_MCP?.trim().toLowerCase() !== "false";

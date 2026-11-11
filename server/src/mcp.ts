@@ -11,6 +11,7 @@ import { HttpError, rateLimit } from "./http.ts";
 import { publish } from "./events.ts";
 import { buildProfile } from "./profile.ts";
 import { getUser, type User } from "./users.ts";
+import { trackEvent } from "./analytics.ts";
 
 type McpEnv = { Variables: { user: User } };
 
@@ -307,6 +308,8 @@ function instructionsFor(user: User) {
 export interface McpServer<C> {
   name: string;
   title: string;
+  /** For Umami: the events' prefix ("mcp", "public mcp") and the path they're counted on. Never the arguments, nor who called. */
+  analytics: { prefix: string; path: string };
   tools: Record<string, Tool<C>>;
   instructions: (ctx: C) => string;
   resources: { uri: string; name: string; title: string; description?: string; mimeType: string; read: (ctx: C) => Promise<string> }[];
@@ -376,8 +379,22 @@ async function handle<C>(req: Request, server: McpServer<C>, ctx: C): Promise<un
   }
 }
 
+/** Counts a connection or a tool call in Umami: the tool's name, whether it worked, and the client. */
+function track<C>(server: McpServer<C>, req: Request, userAgent: string, ok: boolean) {
+  const { prefix, path } = server.analytics;
+  if (req.method === "initialize") {
+    const info = req.params?.clientInfo as { name?: unknown; version?: unknown } | undefined;
+    const client = typeof info?.name === "string" ? `${info.name}${typeof info.version === "string" ? ` ${info.version}` : ""}` : userAgent;
+    trackEvent(`${prefix}: connect`, path, { client: client.slice(0, 80) || "unknown" });
+  } else if (req.method === "tools/call") {
+    const tool = String(req.params?.name);
+    // Only the server's own tools: a client can't fill Umami with made-up event names.
+    if (Object.hasOwn(server.tools, tool)) trackEvent(`${prefix}: ${tool}`, path, { tool, ok, client: userAgent.slice(0, 80) || "unknown" });
+  }
+}
+
 /** One message: a response for a request, nothing for a notification. */
-async function answer<C>(msg: unknown, server: McpServer<C>, ctx: C) {
+async function answer<C>(msg: unknown, server: McpServer<C>, ctx: C, userAgent: string) {
   const req = msg as Request;
   const isRequest = req && typeof req === "object" && req.id !== undefined && req.id !== null;
   if (!req || typeof req !== "object" || req.jsonrpc !== "2.0" || typeof req.method !== "string") {
@@ -385,8 +402,11 @@ async function answer<C>(msg: unknown, server: McpServer<C>, ctx: C) {
   }
   if (!isRequest) return null;
   try {
-    return { jsonrpc: "2.0", id: req.id, result: await handle(req, server, ctx) };
+    const result = await handle(req, server, ctx);
+    track(server, req, userAgent, !(result as { isError?: boolean }).isError);
+    return { jsonrpc: "2.0", id: req.id, result };
   } catch (e) {
+    track(server, req, userAgent, false);
     if (e instanceof RpcError) return { jsonrpc: "2.0", id: req.id, error: { code: e.code, message: e.message } };
     console.error("MCP:", e);
     return { jsonrpc: "2.0", id: req.id, error: { code: -32603, message: "Internal error" } };
@@ -397,7 +417,8 @@ async function answer<C>(msg: unknown, server: McpServer<C>, ctx: C) {
 export async function respond<C>(c: Context, server: McpServer<C>, ctx: C) {
   const body = await c.req.json().catch(() => undefined);
   if (body === undefined) return c.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400);
-  const responses = (await Promise.all((Array.isArray(body) ? body : [body]).map((m) => answer(m, server, ctx)))).filter((r) => r !== null);
+  const userAgent = c.req.header("User-Agent") ?? "";
+  const responses = (await Promise.all((Array.isArray(body) ? body : [body]).map((m) => answer(m, server, ctx, userAgent)))).filter((r) => r !== null);
   if (responses.length === 0) return c.body(null, 202);
   return c.json(Array.isArray(body) ? responses : responses[0]);
 }
@@ -407,6 +428,7 @@ export async function respond<C>(c: Context, server: McpServer<C>, ctx: C) {
 const server: McpServer<User> = {
   name: "llip",
   title: "Llip",
+  analytics: { prefix: "mcp", path: "/api/mcp" },
   tools: TOOLS,
   instructions: instructionsFor,
   resources: [

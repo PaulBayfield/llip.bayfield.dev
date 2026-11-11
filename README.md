@@ -167,6 +167,7 @@ cp server/.env.example server/.env
 | `UMAMI_WEBSITE_ID` / `UMAMI_SCRIPT_URL` | No | [Umami](https://umami.is) analytics: the website's id and your Umami's `/script.js`. Set both to add the tracker to every page; it counts page views, including moves between pages in the app |
 | `UMAMI_HOST_URL` | No | Where the tracker sends its data, when not where the script comes from |
 | `UMAMI_DOMAINS` | No | Only track on these comma-separated hostnames (e.g. `llip.bayfield.dev`) |
+| `UMAMI_TRACK_MCP` | No (default `true`) | With Umami on, also count the MCP servers' connections and tool calls from the server (`mcp: search_places`, `public mcp: connect`…): the tool, whether it worked and the client, never the arguments or who called. `false`: pages only |
 | `UPDATE_CHECK` | No (default `true`) | Look on GitHub for a newer release, shown in **Settings → About**. `false` stops the outbound request |
 
 [`.env.example`](.env.example) → `.env` holds `POSTGRES_PASSWORD` for Docker Compose.
