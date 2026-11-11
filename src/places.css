@@ -981,7 +981,7 @@
   z-index: 5;
   top: 12px;
   left: 12px;
-  width: 360px;
+  width: 380px;
   max-height: calc(100% - 24px);
   display: flex;
   flex-direction: column;
@@ -993,62 +993,85 @@
   box-shadow: var(--shadow);
   animation: popover-in 120ms ease-out;
 }
-.public-about .panel-body {
+.public-about-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 16px 14px;
   overflow-y: auto;
+  font-size: 13px;
 }
 .public-about p {
   margin: 0;
-  line-height: 1.5;
+  line-height: 1.45;
 }
 .public-about-title {
-  margin: 0 0 6px;
-  font-size: 18px;
+  margin: 0 0 4px;
+  font-size: 17px;
 }
 .public-stats {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
-  margin-top: 10px;
-  font-size: 13px;
+  gap: 2px 12px;
+  margin-top: 6px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 .public-stats strong {
   color: var(--text);
 }
-.public-how {
+.public-points {
+  list-style: none;
   margin: 0;
-  padding-left: 18px;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
+  font-size: 12px;
   line-height: 1.45;
 }
-.public-legend {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px;
-  margin: 0 -6px;
-}
-.public-legend-item {
+.public-points li {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
-  padding: 5px 6px;
-  border-radius: 8px;
-  text-align: left;
 }
-.public-legend-item span:nth-child(2) {
+.public-points li > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--text-muted);
+}
+.public-points li > span {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+.public-mcp-url {
+  font-size: 11px;
+  word-break: break-all;
+}
+.public-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+.public-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px 2px 2px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  font-size: 12px;
 }
 .public-legend-item:hover {
   background: var(--hover);
 }
 .public-legend-item.active {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+.public-about .form-actions {
+  margin-top: 0;
 }
 .public-filter {
   position: absolute;

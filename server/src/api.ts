@@ -9,6 +9,7 @@ import { randomToken, sha256 } from "./crypto.ts";
 import { TOKEN_PREFIX } from "./mcp.ts";
 import { buildProfile } from "./profile.ts";
 import { publicPageEnabled, setPublicPage } from "./public.ts";
+import { publicMcpSetting, setPublicMcp } from "./public-mcp.ts";
 import { HttpError, bad, body, rateLimit, str } from "./http.ts";
 import { RELEASES_URL, updateStatus } from "./updates.ts";
 import { publish, subscribe } from "./events.ts";
@@ -382,7 +383,7 @@ api.post("/sessions/revoke-others", async (c) => {
 // --- Server ---
 
 api.get("/server", async (c) =>
-  c.json({ oidc: oidc ? { name: oidc.name, adminGroups: oidc.adminGroups.length > 0 } : null, geocoder, version: APP_VERSION, publicPage: await publicPageEnabled() }),
+  c.json({ oidc: oidc ? { name: oidc.name, adminGroups: oidc.adminGroups.length > 0 } : null, geocoder, version: APP_VERSION, publicPage: await publicPageEnabled(), publicMcp: await publicMcpSetting() }),
 );
 
 /** Whether a newer release is out. `?refresh=1` skips the cache (the "Check for updates" button). */
@@ -455,6 +456,14 @@ admin.put("/public-page", async (c) => {
   const b = await body(c);
   if (typeof b.enabled !== "boolean") throw bad();
   await setPublicPage(b.enabled);
+  return c.json({ enabled: b.enabled });
+});
+
+/** The public assistant (MCP, no token): on or off. It only answers while the public page is on too. */
+admin.put("/public-mcp", async (c) => {
+  const b = await body(c);
+  if (typeof b.enabled !== "boolean") throw bad();
+  await setPublicMcp(b.enabled);
   return c.json({ enabled: b.enabled });
 });
 

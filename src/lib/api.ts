@@ -147,6 +147,8 @@ export interface AuthConfig {
   dev: boolean;
   /** The anonymous public page (/public) is on. */
   publicPage: boolean;
+  /** The public assistant (MCP at /api/public/mcp) answers: it and the public page are on. */
+  publicMcp: boolean;
 }
 
 /** GET /app/updates: whether a newer release is out on GitHub. */
@@ -169,6 +171,8 @@ export interface ServerInfo {
   version: string;
   /** The anonymous public page (/public) is on. */
   publicPage: boolean;
+  /** The admin's switch for the public assistant (it only answers while the public page is on). */
+  publicMcp: boolean;
 }
 
 export interface Session {

@@ -44,30 +44,31 @@ async function requireToken(c: Context<McpEnv>, next: Next) {
 // --- Tools ---
 
 /** A mistake the assistant can fix (bad arguments, unknown place): reported as a tool error, not a protocol one. */
-class ToolError extends Error {}
+export class ToolError extends Error {}
 
-type Args = Record<string, unknown>;
+export type Args = Record<string, unknown>;
 
-interface Tool {
+/** `C` is who the tool answers: the signed-in person here, nobody on the public server (public-mcp.ts). */
+export interface Tool<C = User> {
   description: string;
   inputSchema: Record<string, unknown>;
   /** Changes something (the to-do list, which viewers keep too). */
   writes?: boolean;
-  run: (args: Args, user: User) => Promise<unknown>;
+  run: (args: Args, ctx: C) => Promise<unknown>;
 }
 
-const schema = (properties: Record<string, unknown> = {}, required: string[] = []) => ({ type: "object", properties, required, additionalProperties: false });
+export const schema = (properties: Record<string, unknown> = {}, required: string[] = []) => ({ type: "object", properties, required, additionalProperties: false });
 const USERNAME_ARG = { type: "string", description: "A username (see list_friends). Leave out for yourself." };
-const PLACE_ID_ARG = { type: "string", description: "The place's id" };
-const NEAR_ARGS = {
+export const PLACE_ID_ARG = { type: "string", description: "The place's id" };
+export const NEAR_ARGS = {
   lat: { type: "number", description: "Latitude to search around" },
   lng: { type: "number", description: "Longitude to search around" },
   radius_km: { type: "number", description: "With lat/lng: how far, in km (default 10)" },
 };
 
-const text = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
-const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
-const limit = (v: unknown, fallback: number, max: number) => Math.min(max, Math.max(1, Math.floor(num(v) ?? fallback)));
+export const text = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+export const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+export const limit = (v: unknown, fallback: number, max: number) => Math.min(max, Math.max(1, Math.floor(num(v) ?? fallback)));
 
 async function placeExists(id: unknown) {
   const placeId = text(id, 20);
@@ -86,7 +87,7 @@ async function userArg(v: unknown, me: User) {
 }
 
 /** Distance in km between two points, in SQL (haversine). */
-const distanceKm = (lat: number, lng: number) => sql`
+export const distanceKm = (lat: number, lng: number) => sql`
   (6371 * 2 * asin(sqrt(power(sin(radians(p.lat - ${lat}) / 2), 2) + cos(radians(${lat})) * cos(radians(p.lat)) * power(sin(radians(p.lng - ${lng}) / 2), 2))))`;
 
 /** A place as the assistant sees it: who thinks what, and where it stands for the caller. */
@@ -104,7 +105,7 @@ const placeColumns = (userId: string, near: { lat: number; lng: number } | null)
      WHERE s.place_id = p.id AND s.user_id <> ${userId}) AS wanted_by
   ${near ? sql`, round(${distanceKm(near.lat, near.lng)}::numeric, 2)::float AS distance_km` : sql``}`;
 
-function nearArg(args: Args) {
+export function nearArg(args: Args) {
   const lat = num(args.lat);
   const lng = num(args.lng);
   if (lat === null || lng === null) return null;
@@ -112,7 +113,7 @@ function nearArg(args: Args) {
   return { lat, lng, radius: Math.max(0.1, num(args.radius_km) ?? 10) };
 }
 
-function categoryArg(v: unknown) {
+export function categoryArg(v: unknown) {
   if (v === undefined || v === null || v === "") return null;
   if (!CATEGORIES.includes(v as (typeof CATEGORIES)[number])) throw new ToolError(`category is one of ${CATEGORIES.join(", ")}`);
   return v as string;
@@ -300,7 +301,16 @@ function instructionsFor(user: User) {
   return own ? `${base}\n\nTheir own instructions, follow them:\n${own}` : base;
 }
 
-// --- JSON-RPC ---
+// --- The protocol (JSON-RPC), shared with the public server (public-mcp.ts) ---
+
+/** What one MCP endpoint offers. `C` is who it answers: the signed-in person here, nobody on the public one. */
+export interface McpServer<C> {
+  name: string;
+  title: string;
+  tools: Record<string, Tool<C>>;
+  instructions: (ctx: C) => string;
+  resources: { uri: string; name: string; title: string; description?: string; mimeType: string; read: (ctx: C) => Promise<string> }[];
+}
 
 interface Request {
   jsonrpc: "2.0";
@@ -317,23 +327,23 @@ class RpcError extends Error {
   }
 }
 
-async function handle(req: Request, user: User): Promise<unknown> {
+async function handle<C>(req: Request, server: McpServer<C>, ctx: C): Promise<unknown> {
   const params = req.params ?? {};
   switch (req.method) {
     case "initialize": {
       const asked = typeof params.protocolVersion === "string" ? params.protocolVersion : "";
       return {
         protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
-        capabilities: { tools: {}, resources: {} },
-        serverInfo: { name: "llip", title: "Llip", version: APP_VERSION },
-        instructions: instructionsFor(user),
+        capabilities: server.resources.length ? { tools: {}, resources: {} } : { tools: {} },
+        serverInfo: { name: server.name, title: server.title, version: APP_VERSION },
+        instructions: server.instructions(ctx),
       };
     }
     case "ping":
       return {};
     case "tools/list":
       return {
-        tools: Object.entries(TOOLS).map(([name, t]) => ({
+        tools: Object.entries(server.tools).map(([name, t]) => ({
           name,
           description: t.description,
           inputSchema: t.inputSchema,
@@ -341,11 +351,11 @@ async function handle(req: Request, user: User): Promise<unknown> {
         })),
       };
     case "tools/call": {
-      const tool = TOOLS[String(params.name)];
+      const tool = server.tools[String(params.name)];
       if (!tool) throw new RpcError(-32602, `Unknown tool ${String(params.name)}`);
       const args = params.arguments && typeof params.arguments === "object" ? (params.arguments as Args) : {};
       try {
-        const result = await tool.run(args, user);
+        const result = await tool.run(args, ctx);
         return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
       } catch (e) {
         if (e instanceof ToolError) return { content: [{ type: "text", text: e.message }], isError: true };
@@ -353,20 +363,13 @@ async function handle(req: Request, user: User): Promise<unknown> {
       }
     }
     case "resources/list":
-      return {
-        resources: [
-          { uri: PROFILE_URI, name: "profile", title: "Your Llip profile", description: "Your taste, stats and to-do list, from your activity", mimeType: "application/json" },
-          { uri: INSTRUCTIONS_URI, name: "instructions", title: "Your custom instructions", mimeType: "text/plain" },
-        ],
-      };
+      return { resources: server.resources.map(({ read: _, ...r }) => r) };
     case "resources/templates/list":
       return { resourceTemplates: [] };
     case "resources/read": {
-      if (params.uri === PROFILE_URI) {
-        return { contents: [{ uri: PROFILE_URI, mimeType: "application/json", text: JSON.stringify(await buildProfile(user.id, true), null, 2) }] };
-      }
-      if (params.uri === INSTRUCTIONS_URI) return { contents: [{ uri: INSTRUCTIONS_URI, mimeType: "text/plain", text: user.instructions }] };
-      throw new RpcError(-32002, `No resource at ${String(params.uri)}`);
+      const resource = server.resources.find((r) => r.uri === params.uri);
+      if (!resource) throw new RpcError(-32002, `No resource at ${String(params.uri)}`);
+      return { contents: [{ uri: resource.uri, mimeType: resource.mimeType, text: await resource.read(ctx) }] };
     }
     default:
       throw new RpcError(-32601, `Method not found: ${req.method}`);
@@ -374,7 +377,7 @@ async function handle(req: Request, user: User): Promise<unknown> {
 }
 
 /** One message: a response for a request, nothing for a notification. */
-async function answer(msg: unknown, user: User) {
+async function answer<C>(msg: unknown, server: McpServer<C>, ctx: C) {
   const req = msg as Request;
   const isRequest = req && typeof req === "object" && req.id !== undefined && req.id !== null;
   if (!req || typeof req !== "object" || req.jsonrpc !== "2.0" || typeof req.method !== "string") {
@@ -382,7 +385,7 @@ async function answer(msg: unknown, user: User) {
   }
   if (!isRequest) return null;
   try {
-    return { jsonrpc: "2.0", id: req.id, result: await handle(req, user) };
+    return { jsonrpc: "2.0", id: req.id, result: await handle(req, server, ctx) };
   } catch (e) {
     if (e instanceof RpcError) return { jsonrpc: "2.0", id: req.id, error: { code: e.code, message: e.message } };
     console.error("MCP:", e);
@@ -390,17 +393,36 @@ async function answer(msg: unknown, user: User) {
   }
 }
 
+/** Answers a POST: one message or a batch (Streamable HTTP, stateless, JSON responses). */
+export async function respond<C>(c: Context, server: McpServer<C>, ctx: C) {
+  const body = await c.req.json().catch(() => undefined);
+  if (body === undefined) return c.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400);
+  const responses = (await Promise.all((Array.isArray(body) ? body : [body]).map((m) => answer(m, server, ctx)))).filter((r) => r !== null);
+  if (responses.length === 0) return c.body(null, 202);
+  return c.json(Array.isArray(body) ? responses : responses[0]);
+}
+
+// --- The signed-in server ---
+
+const server: McpServer<User> = {
+  name: "llip",
+  title: "Llip",
+  tools: TOOLS,
+  instructions: instructionsFor,
+  resources: [
+    {
+      uri: PROFILE_URI,
+      name: "profile",
+      title: "Your Llip profile",
+      description: "Your taste, stats and to-do list, from your activity",
+      mimeType: "application/json",
+      read: async (user) => JSON.stringify(await buildProfile(user.id, true), null, 2),
+    },
+    { uri: INSTRUCTIONS_URI, name: "instructions", title: "Your custom instructions", mimeType: "text/plain", read: async (user) => user.instructions },
+  ],
+};
+
 export const mcp = new Hono<McpEnv>();
 mcp.use("*", requireToken);
 
-mcp.post("/", async (c) => {
-  const body = await c.req.json().catch(() => undefined);
-  if (body === undefined) return c.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400);
-  const user = c.get("user");
-  const responses = (await Promise.all((Array.isArray(body) ? body : [body]).map((m) => answer(m, user)))).filter((r) => r !== null);
-  if (responses.length === 0) return c.body(null, 202);
-  return c.json(Array.isArray(body) ? responses : responses[0]);
-});
-
-// Stateless: no server-to-client stream and no session to end.
-mcp.on(["GET", "DELETE"], "/", (c) => c.json({ error: "Method not allowed" }, 405, { Allow: "POST" }));
+mcp.post("/", (c) => respond(c, server, c.get("user")));

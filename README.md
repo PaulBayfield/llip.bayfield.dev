@@ -212,6 +212,20 @@ Other clients take the same URL and header in their MCP settings. A token acts a
 
 Your **custom instructions** (diet, budget, language…) are sent as the server's instructions when a client connects, and as the `llip://instructions` resource; your profile is also the `llip://profile/me` resource.
 
+### Public assistant
+
+With the public page on, an admin can also turn on the **public assistant** (Settings → Public page): an MCP server anyone can connect to without a token, at `/api/public/mcp`. It's read-only and sees exactly what the public page shows (places, their anonymous ratings, private places), never names or comments; its search doesn't look into comments either.
+
+```sh
+claude mcp add --transport http llip-public https://llip.bayfield.dev/api/public/mcp
+```
+
+| Tool | What it does |
+|---|---|
+| `search_places` | By name or address, category, average rating, price, distance; private places can be left out |
+| `get_place` | One place with all its ratings (anonymous, highest first) |
+| `map_overview` | How many places and ratings, the average, private places, and each category |
+
 
 ## ⌨️ • Keyboard Shortcuts
 

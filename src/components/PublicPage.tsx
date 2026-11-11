@@ -2,7 +2,7 @@
 // place shows its ratings, but no comments and no names (see server/src/public.ts).
 
 import { useEffect, useMemo, useState } from "react";
-import type { Category, PublicPlace } from "../lib/api";
+import type { AuthConfig, Category, PublicPlace } from "../lib/api";
 import { densest, type MapApi } from "../lib/app";
 import { useApi } from "../lib/hooks";
 import type { Route } from "../lib/router";
@@ -13,7 +13,8 @@ import { RatingSummary, RestrictedNotice, prettyUrl } from "./PlacePanel";
 import { PriceTag } from "./Price";
 import { Stars } from "./Stars";
 import { CATEGORIES, CategoryBadge, categoryLabel, categoryName } from "./categories";
-import { ExternalLink, Info, LinkIcon, Lock, MapPin, Navigation, X } from "./icons";
+import { CopyButton } from "./common";
+import { ExternalLink, Info, LinkIcon, Lock, MapPin, Navigation, Shield, Sparkles, X } from "./icons";
 
 /** Set once a visitor closed the welcome panel: it then stays closed on their next visits. */
 const ABOUT_SEEN_KEY = "llip.publicAboutSeen";
@@ -29,6 +30,7 @@ function aboutSeen() {
 export function PublicPage({ place: selected, navigate }: { place?: string; navigate: (route: Route) => void }) {
   const { t } = useSettings();
   const req = useApi<PublicPlace[]>("/public/places");
+  const config = useApi<AuthConfig>("/auth/config").data;
   const [map, setMap] = useState<MapApi | null>(null);
   // The welcome panel: open on a first visit, unless a shared link points at a place.
   const [about, setAbout] = useState(() => !selected && !aboutSeen());
@@ -110,7 +112,7 @@ export function PublicPage({ place: selected, navigate }: { place?: string; navi
           onReady={setMap}
           closeOnEmptyClick
         />
-        {about && <AboutPanel places={all} category={category} onCategory={setCategory} onClose={closeAbout} />}
+        {about && <AboutPanel places={all} category={category} onCategory={setCategory} onClose={closeAbout} mcpUrl={config?.publicMcp ? `${location.origin}/api/public/mcp` : null} />}
         {!about && category && (
           <button className="public-filter" onClick={() => setCategory(null)}>
             <CategoryBadge category={category} size={20} />
@@ -128,8 +130,8 @@ export function PublicPage({ place: selected, navigate }: { place?: string; navi
   );
 }
 
-/** The welcome panel: what Llip is, how to use the map, what stays private, and the categories. */
-function AboutPanel({ places, category, onCategory, onClose }: { places: PublicPlace[]; category: Category | null; onCategory: (c: Category | null) => void; onClose: () => void }) {
+/** The welcome panel: what Llip is, why only members rate, private places, the assistant, and the categories. Short enough to read without scrolling. */
+function AboutPanel({ places, category, onCategory, onClose, mcpUrl }: { places: PublicPlace[]; category: Category | null; onCategory: (c: Category | null) => void; onClose: () => void; mcpUrl: string | null }) {
   const { t, f } = useSettings();
   const ratings = places.flatMap((p) => p.ratings);
   const average = ratings.length ? ratings.reduce((a, b) => a + b, 0) / ratings.length : null;
@@ -144,8 +146,8 @@ function AboutPanel({ places, category, onCategory, onClose }: { places: PublicP
           <X />
         </button>
       </div>
-      <div className="panel-body">
-        <section className="panel-section">
+      <div className="public-about-body">
+        <div>
           <h2 className="public-about-title">{t("publicWelcome")}</h2>
           <p>{t("publicIntro")}</p>
           {places.length > 0 && (
@@ -163,45 +165,43 @@ function AboutPanel({ places, category, onCategory, onClose }: { places: PublicP
               )}
             </div>
           )}
-        </section>
-        <section className="panel-section">
-          <div className="panel-subtitle">{t("publicWhyTitle")}</div>
-          <p>{t("publicWhy")}</p>
-        </section>
-        <section className="panel-section">
-          <div className="panel-subtitle">{t("publicHowTitle")}</div>
-          <ul className="public-how">
-            <li>{t("publicHowPlace")}</li>
-            <li>{t("publicHowClusters")}</li>
-            <li>{t("publicHowFilter")}</li>
-          </ul>
-        </section>
+        </div>
+        <ul className="public-points">
+          <li>
+            <Shield size={15} />
+            <span>{t("publicGenuine")}</span>
+          </li>
+          <li>
+            <Lock size={15} />
+            <span>
+              {t("publicRestricted")}
+              {restricted > 0 && <span className="muted"> · {t("publicRestrictedOnMap", { n: restricted })}</span>}
+            </span>
+          </li>
+          {mcpUrl && (
+            <li>
+              <Sparkles size={15} />
+              <span>
+                {t("publicAssistant")} <code className="public-mcp-url">{mcpUrl}</code>
+              </span>
+              <CopyButton text={mcpUrl} />
+            </li>
+          )}
+        </ul>
         {counts.length > 0 && (
-          <section className="panel-section">
-            <div className="panel-subtitle">{t("categories")}</div>
+          <div>
+            <div className="panel-subtitle">{t("publicFilter")}</div>
             <div className="public-legend">
               {counts.map(({ category: c, count }) => (
                 <button key={c} className={`public-legend-item${category === c ? " active" : ""}`} aria-pressed={category === c} onClick={() => onCategory(category === c ? null : c)}>
-                  <CategoryBadge category={c} size={22} />
+                  <CategoryBadge category={c} size={18} />
                   <span>{t(categoryLabel(c))}</span>
-                  <span className="muted small">{count}</span>
+                  <span className="muted">{count}</span>
                 </button>
               ))}
             </div>
-          </section>
-        )}
-        <section className="panel-section">
-          <div className="panel-subtitle">{t("publicRestrictedTitle")}</div>
-          <div className="restricted-notice">
-            <Lock size={14} />
-            <span>{t("publicRestricted")}</span>
           </div>
-          {restricted > 0 && <p className="small muted">{t(restricted === 1 ? "publicRestrictedOne" : "publicRestrictedCount", { n: restricted })}</p>}
-        </section>
-        <section className="panel-section">
-          <div className="panel-subtitle">{t("publicPrivacyTitle")}</div>
-          <p className="small muted">{t("publicPrivacy")}</p>
-        </section>
+        )}
         <div className="form-actions">
           <a className="text-button" href="/">
             {t("publicMember")}

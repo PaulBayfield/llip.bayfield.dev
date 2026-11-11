@@ -14,18 +14,22 @@ export function PublicPageSettings() {
   const { server } = useApp();
   const toast = useToast();
   const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [mcpEnabled, setMcpEnabled] = useState<boolean | null>(null);
   const on = enabled ?? server?.publicPage ?? false;
+  const mcpOn = mcpEnabled ?? server?.publicMcp ?? false;
   const url = `${location.origin}/public`;
-  const toggle = async (value: boolean) => {
+  const mcpUrl = `${location.origin}/api/public/mcp`;
+  const save = async (path: string, value: boolean, done: (v: boolean) => void) => {
     try {
-      await api("/app/admin/public-page", { method: "PUT", body: { enabled: value } });
-      setEnabled(value);
+      await api(path, { method: "PUT", body: { enabled: value } });
+      done(value);
       invalidate("/app/server");
       toast(t("saved"));
     } catch (e) {
       toast((e as Error).message, "error");
     }
   };
+  const toggle = (value: boolean) => save("/app/admin/public-page", value, setEnabled);
   return (
     <>
       <PageHeader title={t("publicPage")} hint={t("publicPageHint")} />
@@ -38,6 +42,12 @@ export function PublicPageSettings() {
           <a className="icon-button small" href="/public" target="_blank" rel="noreferrer noopener" aria-label={t("publicPage")}>
             <ExternalLink size={14} />
           </a>
+        </Row>
+        <Row label={t("publicMcpEnable")} hint={t("publicMcpEnableHint")} disabled={!on}>
+          <Switch checked={mcpOn} disabled={!on} onChange={(v) => void save("/app/admin/public-mcp", v, setMcpEnabled)} label={t("publicMcpEnable")} />
+        </Row>
+        <Row label={t("publicMcpLink")} hint={mcpUrl} disabled={!on || !mcpOn}>
+          <CopyButton text={mcpUrl} />
         </Row>
       </section>
     </>
