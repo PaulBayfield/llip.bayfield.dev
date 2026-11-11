@@ -20,6 +20,8 @@ export interface Draft {
   address: string;
   url: string;
   price: number | null;
+  /** Private: only open on heritage days, private visits or events. */
+  restricted: boolean;
   rating: number;
   comment: string;
   /** New places only: put it on my to-do list (not been yet). */

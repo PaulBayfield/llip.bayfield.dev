@@ -8,7 +8,7 @@ import { invalidate, useApi } from "../lib/hooks";
 import { useSettings } from "../lib/settings";
 import { CATEGORIES, CATEGORY_COLORS, CategoryBadge, CategoryIcon, categoryLabel, categoryName } from "./categories";
 import { Avatar, ConfirmDialog, Dropdown, Spinner, useToast } from "./common";
-import { Bookmark, ChevronLeft, Copy, ExternalLink, LinkIcon, MapPin, MoreHorizontal, Navigation, PanelRight, Pencil, Plus, PopOut, Search, Trash, X } from "./icons";
+import { Bookmark, ChevronLeft, Copy, ExternalLink, LinkIcon, Lock, MapPin, MoreHorizontal, Navigation, PanelRight, Pencil, Plus, PopOut, Search, Trash, X } from "./icons";
 import { StarInput, Stars } from "./Stars";
 import { SaveButton } from "./SavedPage";
 import { PRICED, PRICES, PricePicker, PriceTag, priceLabel, priceSymbol } from "./Price";
@@ -367,6 +367,7 @@ export function PlaceDetails({ id, variant }: { id: string; variant: "popover" |
               </a>
             </div>
           )}
+          {place.restricted && <RestrictedNotice />}
           {place.savedBy.length > 0 && (
             <div className="place-line">
               <Bookmark size={14} />
@@ -443,6 +444,19 @@ export function PlaceDetails({ id, variant }: { id: string; variant: "popover" |
         />
       )}
     </>
+  );
+}
+
+/** A private place: only open on heritage days, private visits or events. */
+export function RestrictedNotice() {
+  const { t } = useSettings();
+  return (
+    <div className="restricted-notice">
+      <Lock size={14} />
+      <span>
+        <strong>{t("restrictedTitle")}</strong> {t("restrictedText")}
+      </span>
+    </div>
   );
 }
 
@@ -528,7 +542,7 @@ function PlaceForm({ draft }: { draft: Draft }) {
           if (clash) return;
           setBusy(true);
           setError(null);
-          const fields = { name: draft.name, category: draft.category, lat: draft.lat, lng: draft.lng, address: draft.address, url: draft.url, price: PRICED.has(draft.category) ? draft.price : null };
+          const fields = { name: draft.name, category: draft.category, lat: draft.lat, lng: draft.lng, address: draft.address, url: draft.url, price: PRICED.has(draft.category) ? draft.price : null, restricted: draft.restricted };
           try {
             const saved = editing
               ? await api<Place>(`/app/places/${draft.id}`, { method: "PATCH", body: fields })
@@ -621,6 +635,13 @@ function PlaceForm({ draft }: { draft: Draft }) {
           <label className="field">
             {t("link")}
             <input className="text-field" type="url" placeholder="https://" value={draft.url} maxLength={500} onChange={(e) => set({ url: e.target.value })} />
+          </label>
+          <label className="checkbox">
+            <input type="checkbox" checked={draft.restricted} onChange={(e) => set({ restricted: e.target.checked })} />
+            <span>
+              {t("restrictedPlace")}
+              <span className="settings-hint">{t("restrictedHint")}</span>
+            </span>
           </label>
         </section>
         {!editing && (

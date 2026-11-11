@@ -92,6 +92,8 @@ const distanceKm = (lat: number, lng: number) => sql`
 /** A place as the assistant sees it: who thinks what, and where it stands for the caller. */
 const placeColumns = (userId: string, near: { lat: number; lng: number } | null) => sql`
   p.id::text AS id, p.name, p.category, p.address, p.lat, p.lng, p.price, p.url,
+  -- Private: only open on heritage days, private visits or events.
+  p.restricted,
   ${PUBLIC_URL} || '/p/' || p.id AS link,
   coalesce(nullif(u.name, ''), u.id) AS added_by, p.created_at AS added_at,
   (SELECT round(avg(r.rating)::numeric, 2)::float FROM reviews r WHERE r.place_id = p.id) AS rating,

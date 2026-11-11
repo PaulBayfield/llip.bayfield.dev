@@ -116,6 +116,9 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX api_tokens_user ON api_tokens(user_id);
   `,
+  /* 7: private places, only open on heritage days (Journées du patrimoine), private visits or events */ `
+  ALTER TABLE places ADD COLUMN restricted boolean NOT NULL DEFAULT false;
+  `,
 ];
 
 export async function migrate() {

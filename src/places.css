@@ -974,3 +974,129 @@
   align-items: center;
   gap: 5px;
 }
+
+/* The welcome panel and the category filter, over the public map. */
+.public-about {
+  position: absolute;
+  z-index: 5;
+  top: 12px;
+  left: 12px;
+  width: 360px;
+  max-height: calc(100% - 24px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--bg-elevated) 72%, transparent);
+  backdrop-filter: blur(22px) saturate(1.6);
+  border: 1px solid color-mix(in srgb, var(--border-strong) 70%, transparent);
+  box-shadow: var(--shadow);
+  animation: popover-in 120ms ease-out;
+}
+.public-about .panel-body {
+  overflow-y: auto;
+}
+.public-about p {
+  margin: 0;
+  line-height: 1.5;
+}
+.public-about-title {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+.public-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.public-stats strong {
+  color: var(--text);
+}
+.public-how {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  line-height: 1.45;
+}
+.public-legend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  margin: 0 -6px;
+}
+.public-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: 8px;
+  text-align: left;
+}
+.public-legend-item span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.public-legend-item:hover {
+  background: var(--hover);
+}
+.public-legend-item.active {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.public-filter {
+  position: absolute;
+  z-index: 5;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 6px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+}
+@media (max-width: 760px) {
+  .public-about {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: auto;
+    max-height: 75%;
+    border-radius: 14px 14px 0 0;
+  }
+}
+
+/* A private place: only open on heritage days, private visits or events. */
+.restricted-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+  color: var(--text);
+}
+.restricted-notice svg {
+  flex: none;
+  margin-top: 1px;
+}
+.place-form .checkbox {
+  align-items: flex-start;
+}
+.place-form .checkbox .settings-hint {
+  display: block;
+  margin-top: 2px;
+}

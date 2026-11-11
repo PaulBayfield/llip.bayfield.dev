@@ -244,6 +244,12 @@ export const MapPin = (p: P) => (
     <circle cx="12" cy="10" r="3" />
   </Icon>
 );
+export const Lock = (p: P) => (
+  <Icon {...p}>
+    <rect x="3" y="11" width="18" height="11" rx="2" />
+    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+  </Icon>
+);
 export const Minus = (p: P) => <Icon {...p}><path d="M5 12h14" /></Icon>;
 export const Navigation = (p: P) => <Icon {...p}><polygon points="3 11 22 2 13 21 11 13 3 11" /></Icon>;
 export const Compass = (p: P) => <Icon {...p}><polygon points="12 2 19 21 12 17 5 21 12 2" /></Icon>;

@@ -63,6 +63,8 @@ export interface Place {
   url: string;
   /** 1 (€) to 4 (€€€€), as on Google Maps; null when unknown. */
   price: number | null;
+  /** Private: only open on heritage days, private visits or events. */
+  restricted: boolean;
   /** Null once its author deleted their account. */
   createdBy: string | null;
   createdByName: string | null;
@@ -88,6 +90,8 @@ export interface PublicPlace {
   address: string;
   url: string;
   price: number | null;
+  /** Private: only open on heritage days, private visits or events. */
+  restricted: boolean;
   rating: number | null;
   /** Everyone's ratings, highest first (the order says nothing about who gave them). */
   ratings: number[];
