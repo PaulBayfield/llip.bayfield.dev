@@ -164,6 +164,9 @@ cp server/.env.example server/.env
 | `CLIENT_IP_HEADER` | No | Header with the visitor IP from your proxy, for rate limiting (e.g. `cf-connecting-ip`) |
 | `GOOGLE_MAPS_API_KEY` | No | Address search with Google Maps, as in Calendar: enable **Places API (New)** and **Geocoding API** on the key. Without it, or when Google fails, Photon answers |
 | `GEOCODER_URL` | No (default `https://photon.komoot.io`) | The Photon instance used without a Google key or when Google fails; empty switches it off |
+| `UMAMI_WEBSITE_ID` / `UMAMI_SCRIPT_URL` | No | [Umami](https://umami.is) analytics: the website's id and your Umami's `/script.js`. Set both to add the tracker to every page; it counts page views, including moves between pages in the app |
+| `UMAMI_HOST_URL` | No | Where the tracker sends its data, when not where the script comes from |
+| `UMAMI_DOMAINS` | No | Only track on these comma-separated hostnames (e.g. `llip.bayfield.dev`) |
 | `UPDATE_CHECK` | No (default `true`) | Look on GitHub for a newer release, shown in **Settings → About**. `false` stops the outbound request |
 
 [`.env.example`](.env.example) → `.env` holds `POSTGRES_PASSWORD` for Docker Compose.
