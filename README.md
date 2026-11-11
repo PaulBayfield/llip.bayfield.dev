@@ -60,7 +60,7 @@ Key features:
 - **Lists and filters:** all places, the ones you added, the ones you haven't rated yet, the top rated (4 stars and up), and per category. The side panel lists the places in view (or everywhere), sorted by date, rating, name or distance, and filtered by price
 - **Live:** whatever a friend adds, edits, deletes or rates shows up at once on every open screen, with a notice when someone adds or rates a place (Server-Sent Events over PostgreSQL `LISTEN/NOTIFY`)
 - **Shareable links:** `/p/<id>` opens a place
-- **Public page** (`/public`, off by default): a read-only map anyone can open without signing in, with each place's ratings but no comments and no names. A welcome panel explains the map, private places and what stays private, with a category legend that filters the map. An admin turns it on in **Settings → Public page**
+- **Public page** (`/public`, off by default): a read-only map anyone can open without signing in, with each place's ratings but no comments and no names. It's laid out like the app: a sidebar with all places, the top rated, private places and the categories; the side panel's list (in view or everywhere, sorted, filtered by price); and a search (`Ctrl+K`) over the places and categories only, never addresses. A welcome panel explains the map, private places and what stays private. An admin turns it on in **Settings → Public page**
 - **Search** (`Ctrl+K`): places, categories, addresses (and add the result as a new place), settings
 - **Sign in with Authentik** (OIDC) only: no Llip passwords; MFA is Authentik's job. See and sign out your devices
 - **Themes:** System, Light, Dark, Rosé Pine, Rosé Pine Dawn. UI in English or French

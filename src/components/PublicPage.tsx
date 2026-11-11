@@ -1,10 +1,11 @@
-// The public page (/public): the map, read-only, for anyone without signing in. Anonymous: each
-// place shows its ratings, but no comments and no names (see server/src/public.ts).
+// The public page (/public): the map, read-only, for anyone without signing in, laid out like the app
+// (sidebar, map, side panel). Anonymous: each place shows its ratings, but no comments and no names
+// (see server/src/public.ts).
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AuthConfig, Category, PublicPlace } from "../lib/api";
 import { densest, type MapApi } from "../lib/app";
-import { useApi } from "../lib/hooks";
+import { MOBILE_QUERY, useApi, useMediaQuery } from "../lib/hooks";
 import type { Route } from "../lib/router";
 import { useSettings } from "../lib/settings";
 import { MapView } from "./MapView";
@@ -12,9 +13,10 @@ import { PlacePopover } from "./PlacePopover";
 import { RatingSummary, RestrictedNotice, prettyUrl } from "./PlacePanel";
 import { PriceTag } from "./Price";
 import { Stars } from "./Stars";
-import { CATEGORIES, CategoryBadge, categoryLabel, categoryName } from "./categories";
+import { CategoryBadge, categoryLabel, categoryName } from "./categories";
 import { CopyButton } from "./common";
-import { ExternalLink, Info, LinkIcon, Lock, MapPin, Navigation, Shield, Sparkles, X } from "./icons";
+import { ExternalLink, Info, LinkIcon, Lock, MapPin, Navigation, PanelLeft, PanelRight, Shield, Sparkles, X } from "./icons";
+import { PublicPlaceList, PublicSearch, PublicSidebar, publicListLabel, publicMatches, type PublicList } from "./PublicNav";
 
 /** Set once a visitor closed the welcome panel: it then stays closed on their next visits. */
 const ABOUT_SEEN_KEY = "llip.publicAboutSeen";
@@ -28,15 +30,21 @@ function aboutSeen() {
 }
 
 export function PublicPage({ place: selected, navigate }: { place?: string; navigate: (route: Route) => void }) {
-  const { t } = useSettings();
+  const { t, settings, update } = useSettings();
   const req = useApi<PublicPlace[]>("/public/places");
   const config = useApi<AuthConfig>("/auth/config").data;
+  const mobile = useMediaQuery(MOBILE_QUERY);
   const [map, setMap] = useState<MapApi | null>(null);
   // The welcome panel: open on a first visit, unless a shared link points at a place.
   const [about, setAbout] = useState(() => !selected && !aboutSeen());
+  const [list, setList] = useState<PublicList>("all");
   const [category, setCategory] = useState<Category | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  // On phones the sidebar is a drawer and the list a sheet, both closed at first (as in the app).
+  const [drawer, setDrawer] = useState(false);
+  const [mobilePanel, setMobilePanel] = useState(false);
   const all = useMemo(() => req.data ?? [], [req.data]);
-  const places = useMemo(() => (category ? all.filter((p) => p.category === category) : all), [all, category]);
+  const visible = useMemo(() => all.filter((p) => publicMatches(p, category, list)), [all, category, list]);
   const closeAbout = () => {
     setAbout(false);
     try {
@@ -45,7 +53,23 @@ export function PublicPage({ place: selected, navigate }: { place?: string; navi
       // Not critical: it opens again next time.
     }
   };
-  const open = (id: string | null) => navigate(id ? { name: "public", place: id } : { name: "public" });
+  const open = useCallback((id: string | null) => navigate(id ? { name: "public", place: id } : { name: "public" }), [navigate]);
+  const openPlace = useCallback(
+    (p: PublicPlace) => {
+      closeAbout();
+      setDrawer(false);
+      open(p.id);
+      map?.flyTo(p.lng, p.lat);
+    },
+    [map, open],
+  );
+  const pickList = useCallback((l: PublicList) => (setList(l), setDrawer(false)), []);
+  const pickCategory = useCallback((c: Category | null) => (setCategory(c), setDrawer(false)), []);
+
+  const sidebarVisible = mobile ? drawer : settings.sidebar;
+  const panelVisible = mobile ? mobilePanel : settings.panel;
+  const toggleSidebar = () => (mobile ? setDrawer((d) => !d) : update({ sidebar: !settings.sidebar }));
+  const togglePanel = () => (mobile ? setMobilePanel((p) => !p) : update({ panel: !settings.panel }));
 
   // On opening: the busiest area, or the place a shared link points at.
   const [centered, setCentered] = useState(false);
@@ -60,6 +84,47 @@ export function PublicPage({ place: selected, navigate }: { place?: string; navi
   useEffect(() => {
     document.title = `${t("appName")} · ${t("map")}`;
   }, [t]);
+
+  // The app's keys: search, sidebar, side panel, Escape.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const inField = !!(e.target as HTMLElement).closest?.("input, textarea, select, [contenteditable]");
+      const ctrl = e.ctrlKey || e.metaKey;
+      const k = e.key.toLowerCase();
+      if (ctrl && !e.altKey && k === "k") {
+        e.preventDefault();
+        setSearchOpen(true);
+        return;
+      }
+      if (ctrl && !e.altKey && !e.shiftKey && (k === "b" || k === "\\")) {
+        e.preventDefault();
+        toggleSidebar();
+        return;
+      }
+      if (ctrl && !e.altKey && k === ".") {
+        e.preventDefault();
+        togglePanel();
+        return;
+      }
+      if (k === "escape" && !searchOpen) {
+        if (mobile && (drawer || mobilePanel)) {
+          setDrawer(false);
+          setMobilePanel(false);
+        } else if (selected) open(null);
+        else if (about) closeAbout();
+        return;
+      }
+      if (ctrl || e.altKey || inField || searchOpen) return;
+      if (k === "/") setSearchOpen(true);
+      else if (k === "\\") toggleSidebar();
+      else if (k === ".") togglePanel();
+      else if (k === "f") map?.fitPlaces(visible);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   if (req.error) {
     return (
@@ -76,67 +141,96 @@ export function PublicPage({ place: selected, navigate }: { place?: string; navi
     );
   }
 
-  const current = selected ? places.find((p) => p.id === selected) : undefined;
+  const current = selected ? all.find((p) => p.id === selected) : undefined;
+  const title = category ? t(categoryLabel(category)) : list === "all" ? t("appName") : t(publicListLabel(list));
 
   return (
-    <div className="public-app">
-      <header className="toolbar">
-        <img className="public-logo" src="/favicon.svg" alt="" />
-        <h1 className="toolbar-title">{t("appName")}</h1>
-        {req.data ? <span className="muted small hide-mobile">{t("publicPlaces", { n: all.length })}</span> : <span className="spinner" aria-label={t("loading")} />}
-        <div className="toolbar-spacer" />
-        <button
-          className={`icon-button${about ? " active" : ""}`}
-          title={t("publicAbout")}
-          aria-label={t("publicAbout")}
-          aria-pressed={about}
-          onClick={() => (about ? closeAbout() : setAbout(true))}
-        >
-          <Info />
-        </button>
-        <a className="text-button" href="/">
-          {t("signIn")}
-        </a>
-      </header>
-      <div className="content map-content">
-        <MapView
-          places={places}
-          selected={selected ?? null}
-          onSelect={(id) => {
-            if (id) closeAbout();
-            open(id);
-          }}
-          draft={null}
-          onDraftMove={() => {}}
-          onContextMenu={() => {}}
-          onReady={setMap}
-          closeOnEmptyClick
-        />
-        {about && <AboutPanel places={all} category={category} onCategory={setCategory} onClose={closeAbout} mcpUrl={config?.publicMcp ? `${location.origin}/api/public/mcp` : null} />}
-        {!about && category && (
-          <button className="public-filter" onClick={() => setCategory(null)}>
-            <CategoryBadge category={category} size={20} />
-            <span>{t(categoryLabel(category))}</span>
-            <X size={14} />
+    <div className="app">
+      {sidebarVisible && (
+        <>
+          {mobile && <div className="sidebar-backdrop" onClick={() => setDrawer(false)} />}
+          <PublicSidebar places={all} list={list} category={category} onList={pickList} onCategory={pickCategory} onToggle={toggleSidebar} onSearch={() => setSearchOpen(true)} />
+        </>
+      )}
+      <main className="main">
+        <header className="toolbar">
+          {!sidebarVisible && (
+            <button className="icon-button" title={`${t("toggleSidebar")} (Ctrl+B)`} aria-label={t("toggleSidebar")} onClick={toggleSidebar}>
+              <PanelLeft />
+            </button>
+          )}
+          <img className="public-logo" src="/favicon.svg" alt="" />
+          <h1 className="toolbar-title">{title}</h1>
+          {!req.data && <span className="spinner" aria-label={t("loading")} />}
+          <div className="toolbar-spacer" />
+          <button
+            className={`icon-button${about ? " active" : ""}`}
+            title={t("publicAbout")}
+            aria-label={t("publicAbout")}
+            aria-pressed={about}
+            onClick={() => (about ? closeAbout() : setAbout(true))}
+          >
+            <Info />
           </button>
-        )}
-      </div>
+          <a className="text-button" href="/">
+            {t("signIn")}
+          </a>
+          <button
+            className={`icon-button panel-toggle${panelVisible ? " active" : ""}`}
+            title={`${t("togglePanel")} (.)`}
+            aria-label={t("togglePanel")}
+            aria-pressed={panelVisible}
+            onClick={togglePanel}
+          >
+            <PanelRight />
+          </button>
+        </header>
+        <div className="content map-content">
+          <MapView
+            places={visible}
+            selected={selected ?? null}
+            onSelect={(id) => {
+              if (id) closeAbout();
+              open(id);
+            }}
+            draft={null}
+            onDraftMove={() => {}}
+            onContextMenu={() => {}}
+            onReady={setMap}
+            closeOnEmptyClick
+          />
+          {about && <AboutPanel places={all} onClose={closeAbout} mcpUrl={config?.publicMcp ? `${location.origin}/api/public/mcp` : null} />}
+        </div>
+      </main>
+      {panelVisible && (
+        <PublicPlaceList
+          places={visible}
+          loading={!req.data}
+          title={category ? t(categoryLabel(category)) : t(publicListLabel(list))}
+          map={map}
+          onOpen={(p) => {
+            if (mobile) setMobilePanel(false);
+            openPlace(p);
+          }}
+          onClose={togglePanel}
+        />
+      )}
       {current && (
         <PlacePopover lng={current.lng} lat={current.lat} onClose={() => open(null)} map={map}>
           <PublicPlaceDetails key={current.id} place={current} map={map} onClose={() => open(null)} />
         </PlacePopover>
       )}
+      {searchOpen && <PublicSearch places={all} onOpen={openPlace} onList={pickList} onCategory={pickCategory} onClose={() => setSearchOpen(false)} />}
     </div>
   );
 }
 
-/** The welcome panel: what Llip is, why only members rate, private places, the assistant, and the categories. Short enough to read without scrolling. */
-function AboutPanel({ places, category, onCategory, onClose, mcpUrl }: { places: PublicPlace[]; category: Category | null; onCategory: (c: Category | null) => void; onClose: () => void; mcpUrl: string | null }) {
+/** The welcome panel: what Llip is, why only members rate, private places and the assistant. Short enough to read without scrolling. */
+function AboutPanel({ places, onClose, mcpUrl }: { places: PublicPlace[]; onClose: () => void; mcpUrl: string | null }) {
   const { t, f } = useSettings();
   const ratings = places.flatMap((p) => p.ratings);
   const average = ratings.length ? ratings.reduce((a, b) => a + b, 0) / ratings.length : null;
   const restricted = places.filter((p) => p.restricted).length;
-  const counts = CATEGORIES.map((c) => ({ category: c, count: places.filter((p) => p.category === c).length })).filter((c) => c.count > 0);
   return (
     <aside className="public-about" aria-label={t("publicAbout")}>
       <div className="popover-header">
@@ -188,20 +282,6 @@ function AboutPanel({ places, category, onCategory, onClose, mcpUrl }: { places:
             </li>
           )}
         </ul>
-        {counts.length > 0 && (
-          <div>
-            <div className="panel-subtitle">{t("publicFilter")}</div>
-            <div className="public-legend">
-              {counts.map(({ category: c, count }) => (
-                <button key={c} className={`public-legend-item${category === c ? " active" : ""}`} aria-pressed={category === c} onClick={() => onCategory(category === c ? null : c)}>
-                  <CategoryBadge category={c} size={18} />
-                  <span>{t(categoryLabel(c))}</span>
-                  <span className="muted">{count}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
         <div className="form-actions">
           <a className="text-button" href="/">
             {t("publicMember")}

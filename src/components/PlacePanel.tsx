@@ -191,7 +191,7 @@ function PlaceList() {
   );
 }
 
-function inBounds(p: { lat: number; lng: number }, b: { west: number; south: number; east: number; north: number }) {
+export function inBounds(p: { lat: number; lng: number }, b: { west: number; south: number; east: number; north: number }) {
   if (p.lat < b.south || p.lat > b.north) return false;
   if (b.east - b.west >= 360) return true;
   // Across the antimeridian, west > east.

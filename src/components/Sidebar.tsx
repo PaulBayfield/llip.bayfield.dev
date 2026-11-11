@@ -110,7 +110,7 @@ export function Sidebar() {
 }
 
 /** Drag the right edge to resize; double-click to reset. */
-function ResizeHandle() {
+export function ResizeHandle() {
   const { update } = useSettings();
   const drag = useRef<{ x: number; w: number; aside: HTMLElement } | null>(null);
   const clamp = (w: number) => Math.round(Math.min(MAX_W, Math.max(MIN_W, w)));
