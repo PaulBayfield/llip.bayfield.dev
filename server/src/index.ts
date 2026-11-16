@@ -56,7 +56,8 @@ app.use(
       scriptSrc: ["'self'", ...inlineScripts, ...UMAMI_ORIGINS],
       styleSrc: ["'self'", "'unsafe-inline'"],
       imgSrc: ["'self'", "data:", "blob:", ...MAP_ORIGINS],
-      connectSrc: ["'self'", ...MAP_ORIGINS, ...UMAMI_ORIGINS],
+      // prefs.bayfield.dev: the preferences shared with the other apps.
+      connectSrc: ["'self'", ...MAP_ORIGINS, ...UMAMI_ORIGINS, "https://prefs.bayfield.dev"],
       // MapLibre decodes tiles in web workers it creates from blobs.
       workerSrc: ["'self'", "blob:"],
       childSrc: ["blob:"],

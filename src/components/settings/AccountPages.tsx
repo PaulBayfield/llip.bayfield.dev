@@ -7,6 +7,7 @@ import type { StringKey } from "../../lib/i18n";
 import { ConfirmDialog, useToast } from "../common";
 import { Download } from "../icons";
 import { PageHeader, Row, Switch, useSaveProfile } from "./common";
+import { connectPrefs, disconnectPrefs, usePrefsStatus } from "../../lib/prefs";
 import { ProfileStats } from "./ProfileStats";
 
 // --- Profile ---
@@ -143,6 +144,7 @@ export function PreferencesPage() {
           <Switch checked={settings.globe} onChange={(globe) => update({ globe })} label={t("globe")} />
         </Row>
       </section>
+      <PrefsSyncRow />
     </>
   );
 }
@@ -230,5 +232,35 @@ export function DataPage() {
         </Row>
       </section>
     </>
+  );
+}
+
+/** Theme, language and map view shared with the other bayfield.dev apps, through prefs.bayfield.dev. */
+function PrefsSyncRow() {
+  const { t } = useSettings();
+  const { status, email } = usePrefsStatus();
+  const hint =
+    status === "connected"
+      ? t("prefsConnected", { email: email ?? "" })
+      : status === "connecting"
+        ? t("prefsApprove")
+        : status === "offline"
+          ? t("prefsOffline")
+          : t("prefsHint");
+  return (
+    <section className="settings-rows">
+      <h3>{t("prefsTitle")}</h3>
+      <Row label={t("prefsLabel")} hint={hint}>
+        {status === "connected" ? (
+          <button className="text-button" onClick={() => void disconnectPrefs()}>
+            {t("prefsDisconnect")}
+          </button>
+        ) : status === "disconnected" || status === "connecting" ? (
+          <button className="primary-button" onClick={() => void connectPrefs("Llip")}>
+            {t("prefsConnect")}
+          </button>
+        ) : null}
+      </Row>
+    </section>
   );
 }

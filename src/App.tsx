@@ -18,6 +18,7 @@ import { PlacePopover } from "./components/PlacePopover";
 import { categoryLabel, isCategory } from "./components/categories";
 import { Dropdown as Floating } from "./components/pickers";
 import { Plus } from "./components/icons";
+import { usePrefsSync } from "./lib/prefs";
 
 export default function App() {
   return (
@@ -81,6 +82,8 @@ const emptyDraft = (patch?: Partial<Draft>): Draft => ({
 
 function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => void; router: ReturnType<typeof useRouter>; onSignedOut: () => void }) {
   const { settings, update, t, lang } = useSettings();
+  // Shared with the other bayfield.dev apps (prefs.bayfield.dev).
+  usePrefsSync({ theme: settings.theme, language: settings.language, globe: settings.globe }, update);
   const mobile = useMediaQuery(MOBILE_QUERY);
   const [drawer, setDrawer] = useState(false);
   const [mobilePanel, setMobilePanel] = useState(false);
