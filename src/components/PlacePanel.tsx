@@ -8,7 +8,8 @@ import { invalidate, useApi } from "../lib/hooks";
 import { useSettings } from "../lib/settings";
 import { CATEGORIES, CATEGORY_COLORS, CategoryBadge, CategoryIcon, categoryLabel, categoryName } from "./categories";
 import { Avatar, ConfirmDialog, Dropdown, Spinner, useToast } from "./common";
-import { Bookmark, ChevronLeft, Copy, ExternalLink, LinkIcon, Lock, MapPin, MoreHorizontal, Navigation, PanelRight, Pencil, Plus, PopOut, Search, Trash, X } from "./icons";
+import { Bookmark, ChevronLeft, Copy, ExternalLink, LinkIcon, Lock, MapPin, MoreHorizontal, Navigation, PanelRight, Pencil, Plus, PopOut, Search, Share, Trash, X } from "./icons";
+import { routePath } from "../lib/router";
 import { StarInput, Stars } from "./Stars";
 import { SaveButton } from "./SavedPage";
 import { PRICED, PRICES, PricePicker, PriceTag, priceLabel, priceSymbol } from "./Price";
@@ -265,6 +266,14 @@ export function PlaceDetails({ id, variant }: { id: string; variant: "popover" |
         )}
         <span className="panel-label">{t(categoryName(place.category))}</span>
         <div className="toolbar-spacer" />
+        <button
+          className="icon-button"
+          aria-label={t("copyLink")}
+          title={t("copyLink")}
+          onClick={() => void navigator.clipboard.writeText(location.origin + routePath({ name: "map", place: place.id })).then(() => toast(t("linkCopied")))}
+        >
+          <Share />
+        </button>
         <Dropdown
           button={(_, toggle) => (
             <button className="icon-button" aria-label="More" onClick={toggle}>
