@@ -46,9 +46,16 @@
 .map-control-group .map-control + .map-control {
   border-top: 1px solid var(--border-strong);
 }
-.map-controls > .map-control {
+.map-controls > .map-control,
+.map-controls > .menu-anchor > .map-control {
   border-radius: 8px;
   box-shadow: var(--shadow);
+}
+/* The layers menu opens to the left of its button. */
+.map-controls .menu {
+  top: 0;
+  right: calc(100% + 8px);
+  min-width: 150px;
 }
 .map-control:disabled {
   cursor: progress;

@@ -37,8 +37,8 @@ const inlineScripts = [...(indexHtml ?? "").matchAll(/<script>([\s\S]*?)<\/scrip
   (m) => `'sha256-${createHash("sha256").update(m[1]).digest("base64")}'`,
 );
 
-/** The base map: CARTO's styles, tiles, fonts and sprites (see src/components/MapView.tsx). */
-const MAP_ORIGINS = ["https://basemaps.cartocdn.com", "https://*.basemaps.cartocdn.com"];
+/** The base maps: CARTO's styles, tiles, fonts and sprites, and EOX's satellite imagery (see src/components/MapView.tsx). */
+const MAP_ORIGINS = ["https://basemaps.cartocdn.com", "https://*.basemaps.cartocdn.com", "https://tiles.maps.eox.at"];
 
 const app = new Hono();
 

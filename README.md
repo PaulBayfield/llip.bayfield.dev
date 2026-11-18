@@ -52,7 +52,7 @@ This is a personal project built for my own use, not a polished product: expect 
 Llip is a shared map for a group of friends: everyone adds the cafés, restaurants, bars, sights and walks they liked, rates them out of 5 and leaves a comment. Everyone who can sign in sees every place, so the group is simply whoever your identity provider lets in. The UI is built like my other apps ([Calendar](https://github.com/PaulBayfield/calendar.bayfield.dev), [Notes](https://github.com/PaulBayfield/notes.bayfield.dev), [DevTime](https://github.com/PaulBayfield/dev.bayfield.dev)): same header, sidebar, side panel, settings and update check.
 
 Key features:
-- **The map:** a MapLibre globe (as on [maps.bayfield.dev](https://maps.bayfield.dev)) with CARTO base maps that follow the theme. Places are coloured by category and grouped when zoomed out. On opening, the map centres on the area with the most places
+- **The map:** a MapLibre globe (as on [maps.bayfield.dev](https://maps.bayfield.dev)) with CARTO base maps that follow the theme, and a satellite view ([EOX Sentinel-2 cloudless](https://s2maps.eu), no API key) from the layers button. Places are coloured by category and grouped when zoomed out. On opening, the map centres on the area with the most places
 - **Places:** name, category (restaurant, bakery, café, bar, sight, monument, museum, cinema, activity, nature, shop, stay, other), address, link and, for restaurants, cafés, bars and stays, a price level from € to €€€€ (as on Google Maps). Add one with the address search, a click or a right-click on the map; drag the pin to adjust. Their author (or an admin) can edit or delete them. Two places can't share a spot (within 10 m). A place can be marked **private**: only open on heritage days (Journées du patrimoine), private visits or events, which its page says with a padlock
 - **Place details in a popup or the side panel**, as Calendar's events: a frosted-glass popup beside the place on the map that follows it as the map moves (a bottom sheet on phones), or the side panel. Switch from the buttons in their header or in **Settings → Preferences**
 - **Ratings and comments:** one review per person and place, 0.5 to 5 stars in half stars (4.5) with an optional comment. Places show the average and everyone's reviews
@@ -88,7 +88,7 @@ flowchart TD
     Server["Server (Node + Hono)<br/>static host · app API"]
     DB[("PostgreSQL<br/>places · reviews · users")]
     Auth[("Authentik<br/>OIDC")]
-    Tiles[("CARTO<br/>base map tiles")]
+    Tiles[("CARTO · EOX<br/>map and satellite tiles")]
     Google[("Google Places<br/>address search")]
     Photon[("Photon<br/>fallback search")]
 

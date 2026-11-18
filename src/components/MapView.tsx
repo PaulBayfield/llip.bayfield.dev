@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
-import type { GeoJSONSource, MapMouseEvent } from "maplibre-gl";
+import type { GeoJSONSource, MapMouseEvent, StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import type { FeatureCollection, Point } from "geojson";
@@ -11,16 +11,63 @@ import type { Category, Place } from "../lib/api";
 import type { MapApi } from "../lib/app";
 import { useSettings } from "../lib/settings";
 import { CATEGORIES, CATEGORY_COLORS, categoryImage } from "./categories";
-import { Compass, Locate, Maximize, Minus, Plus } from "./icons";
-import { Spinner, useToast } from "./common";
+import { Check, Compass, Layers, Locate, Maximize, Minus, Plus } from "./icons";
+import { Dropdown, Spinner, useToast } from "./common";
 
 const STYLES = {
   light: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
   dark: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
 };
+type Layer = "map" | "satellite";
+const LAYERS: Layer[] = ["map", "satellite"];
+
+/**
+ * Satellite: EOX Sentinel-2 cloudless (free, no key, CC BY-NC-SA 4.0: fine for this non-commercial app) under the
+ * labels of CARTO's dark vector style (its raster label tiles are watermarked without a key, the vector ones aren't).
+ * The imagery is 10 m, so past zoom 14 MapLibre just enlarges it. Built once, from the dark style.
+ */
+let satellite: Promise<StyleSpecification> | null = null;
+function satelliteStyle(): Promise<StyleSpecification> {
+  if (satellite) return satellite;
+  const built = fetch(STYLES.dark)
+    .then((r) => {
+      if (!r.ok) throw new Error(`Base map style: HTTP ${r.status}`);
+      return r.json() as Promise<StyleSpecification>;
+    })
+    .then((dark): StyleSpecification => ({
+      ...dark,
+      name: "Satellite",
+      sources: {
+        ...dark.sources,
+        imagery: {
+          type: "raster",
+          tiles: ["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg"],
+          tileSize: 256,
+          maxzoom: 14,
+          attribution:
+            '<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by <a href="https://eox.at">EOX IT Services GmbH</a> (contains modified Copernicus Sentinel data 2024)',
+        },
+      },
+      layers: [
+        { id: "imagery-background", type: "background", paint: { "background-color": "#0b0f14" } },
+        { id: "imagery", type: "raster", source: "imagery" },
+        // The dark style's muted grey labels, made white with a dark halo to read on photos.
+        ...dark.layers
+          .filter((l) => l.type === "symbol")
+          .map((l) => ({ ...l, paint: { ...l.paint, "text-color": "#f5f5f5", "text-halo-color": "rgba(0, 0, 0, 0.8)", "text-halo-width": 1.4 } })),
+      ],
+    }))
+    .catch((e: unknown) => {
+      satellite = null; // Try again next time.
+      throw e;
+    });
+  satellite = built;
+  return built;
+}
 const FONT = ["Montserrat SemiBold", "Open Sans Bold", "Noto Sans Regular"];
 const ACCENT = "#e2704a";
 const VIEW_KEY = "llip.view";
+const LAYER_KEY = "llip.layer";
 const ICON_PX = 32;
 
 // MapLibre v6 can't find its worker inside a bundle, so point it at Vite's copy.
@@ -39,6 +86,15 @@ function savedView(): { center: [number, number]; zoom: number } {
     // Fall through.
   }
   return { center: [8, 30], zoom: 1.6 };
+}
+
+function savedLayer(): Layer {
+  try {
+    if (localStorage.getItem(LAYER_KEY) === "satellite") return "satellite";
+  } catch {
+    // Fall through.
+  }
+  return "map";
 }
 
 /** What the map needs of a place (the public page has fewer fields). */
@@ -64,15 +120,19 @@ export function MapView({ places, selected, onSelect, draft, onDraftMove, onCont
   const [map, setMap] = useState<maplibregl.Map | null>(null);
   const [bearing, setBearing] = useState(0);
   const [locating, setLocating] = useState(false);
+  const [layer, setLayer] = useState<Layer>(savedLayer);
+  // Imagery is dark whatever the theme, so the places are drawn as on the dark map.
+  const darkLook = dark || layer === "satellite";
   // The handlers below are attached once; they read the latest props through this.
-  const latest = useRef({ places, selected, onSelect, draft, onDraftMove, onContextMenu, closeOnEmptyClick, globe: settings.globe, dark });
-  latest.current = { places, selected, onSelect, draft, onDraftMove, onContextMenu, closeOnEmptyClick, globe: settings.globe, dark };
+  const latest = useRef({ places, selected, onSelect, draft, onDraftMove, onContextMenu, closeOnEmptyClick, globe: settings.globe, dark: darkLook });
+  latest.current = { places, selected, onSelect, draft, onDraftMove, onContextMenu, closeOnEmptyClick, globe: settings.globe, dark: darkLook };
 
   // --- Create the map once ---
   useEffect(() => {
     const view = savedView();
     const m = new maplibregl.Map({
       container: container.current!,
+      // Satellite is put on by the effect below once its style is built.
       style: dark ? STYLES.dark : STYLES.light,
       center: view.center,
       zoom: view.zoom,
@@ -261,14 +321,25 @@ export function MapView({ places, selected, onSelect, draft, onDraftMove, onCont
 
   // --- Follow the props ---
 
-  // The first style was set at creation; swap it when the theme flips ("style.load" reinstalls the layers).
-  const styleUrl = useRef(dark ? STYLES.dark : STYLES.light);
+  // The first style was set at creation; swap it when the theme or the layer changes ("style.load" reinstalls the layers).
+  const currentStyle = useRef<string>(dark ? "dark" : "light");
   useEffect(() => {
-    const url = dark ? STYLES.dark : STYLES.light;
-    if (!map || url === styleUrl.current) return;
-    styleUrl.current = url;
-    map.setStyle(url, { diff: false });
-  }, [map, dark]);
+    const key = layer === "satellite" ? "satellite" : dark ? "dark" : "light";
+    if (!map || key === currentStyle.current) return;
+    currentStyle.current = key;
+    if (key !== "satellite") return void map.setStyle(dark ? STYLES.dark : STYLES.light, { diff: false });
+    let stale = false;
+    satelliteStyle().then(
+      (style) => !stale && map.setStyle(style, { diff: false }),
+      () => {
+        if (stale) return;
+        toast(t("satelliteFailed"), "error");
+        setLayer("map");
+      },
+    );
+    return () => void (stale = true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, dark, layer]);
 
   const firstGlobe = useRef(true);
   useEffect(() => {
@@ -328,6 +399,34 @@ export function MapView({ places, selected, onSelect, draft, onDraftMove, onCont
             <Minus />
           </button>
         </div>
+        <Dropdown
+          button={(open, toggle) => (
+            <button className="map-control" title={t("mapLayers")} aria-label={t("mapLayers")} aria-expanded={open} onClick={toggle}>
+              <Layers />
+            </button>
+          )}
+        >
+          {(close) =>
+            LAYERS.map((l) => (
+              <button
+                key={l}
+                className={layer === l ? "active" : ""}
+                onClick={() => {
+                  close();
+                  setLayer(l);
+                  try {
+                    localStorage.setItem(LAYER_KEY, l);
+                  } catch {
+                    // Not critical.
+                  }
+                }}
+              >
+                {t(l === "map" ? "layerMap" : "layerSatellite")}
+                {layer === l && <Check size={14} />}
+              </button>
+            ))
+          }
+        </Dropdown>
         {Math.abs(bearing) > 0.5 && (
           <button className="map-control" title={t("resetNorth")} aria-label={t("resetNorth")} onClick={() => map?.easeTo({ bearing: 0, pitch: 0 })}>
             <span style={{ display: "grid", transform: `rotate(${-bearing}deg)` }}>
