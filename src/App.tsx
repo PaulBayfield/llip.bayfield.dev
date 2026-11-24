@@ -196,16 +196,22 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
     void api<GeoResult | null>(`/app/reverse?lat=${lat}&lng=${lng}&lang=${lang}`)
       .then((hit) => {
         if (!hit) return;
-        setDraftState((d) =>
-          d && d.lat === lat && d.lng === lng
-            ? {
-                ...d,
-                address: d.address && !autoAddress.has(d.address) ? d.address : (autoAddress.add(hit.address || hit.name), hit.address || hit.name),
-                name: d.name || (hit.poi ? hit.name : ""),
-                category: d.category === "other" && hit.poi && hit.category ? hit.category : d.category,
-              }
-            : d,
-        );
+        setDraftState((d) => {
+          if (!d || d.lat !== lat || d.lng !== lng) return d;
+          // Name and category: filled by an earlier click (not typed or picked) → replaced too.
+          const nameFree = !d.name || d.name === auto.name;
+          const categoryFree = d.category === "other" || d.category === auto.category;
+          const name = nameFree ? (hit.poi ? hit.name : "") : d.name;
+          const category = categoryFree ? (hit.poi && hit.category ? hit.category : "other") : d.category;
+          if (nameFree) auto.name = name || null;
+          if (categoryFree) auto.category = category === "other" ? null : category;
+          return {
+            ...d,
+            address: d.address && !autoAddress.has(d.address) ? d.address : (autoAddress.add(hit.address || hit.name), hit.address || hit.name),
+            name,
+            category,
+          };
+        });
       })
       .catch(() => {});
   };
@@ -226,6 +232,7 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
     if (!canContribute(me)) return;
     // The form picks its spot on the map.
     if (r.name !== "map") router.navigate({ name: "map" });
+    auto.name = auto.category = null;
     setDraftState(emptyDraft(patch));
     if (mobile) setDrawer(false);
   };
@@ -377,6 +384,8 @@ export interface LiveChange {
 
 /** Addresses filled in from a map click (replaced by the next click, unlike typed ones). */
 const autoAddress = new Set<string>();
+/** The name and category the last map click filled in, so the next click can replace them. */
+const auto: { name: string | null; category: string | null } = { name: null, category: null };
 
 /** Right-click (or long press) on the map: add a place there. */
 function MapMenu({ at, onClose, onAdd, onReverse }: { at: { lng: number; lat: number; x: number; y: number }; onClose: () => void; onAdd: () => void; onReverse: (lng: number, lat: number) => void }) {
