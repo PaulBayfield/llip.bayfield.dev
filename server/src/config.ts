@@ -84,11 +84,16 @@ export const CLIENT_IP_HEADER = process.env.CLIENT_IP_HEADER?.toLowerCase();
 /** How long a session lasts without being used. */
 export const SESSION_IDLE_DAYS = Number(process.env.SESSION_IDLE_DAYS ?? 30);
 
-/** Address search with Google Places (and Geocoding for map clicks), as in Calendar. Unset: Photon only. */
+/** Address search with Google Places (map clicks use GeoPol), as in Calendar. Unset: GeoPol only. */
 export const GOOGLE_MAPS_API_KEY = process.env.GOOGLE_MAPS_API_KEY?.trim() || null;
 
-/** Address search (Photon, OpenStreetMap data): the fallback when Google is unset or fails. Empty: off. */
-export const GEOCODER_URL = (process.env.GEOCODER_URL ?? "https://photon.komoot.io").trim().replace(/\/+$/, "") || null;
+/**
+ * Address search on OpenStreetMap data through a Photon-compatible API (/api, /reverse): GeoPol
+ * (geo.bayfield.dev) by default, or any Photon instance. The fallback when Google is unset or fails. Empty: off.
+ */
+export const GEOCODER_URL = (process.env.GEOCODER_URL ?? "https://geo.bayfield.dev").trim().replace(/\/+$/, "") || null;
+/** GeoPol API key (sent as X-API-Key), when the instance requires one. */
+export const GEOCODER_API_KEY = process.env.GEOCODER_API_KEY?.trim() || null;
 
 /** An http(s) URL from the environment, or null when unset; anything else stops the server. */
 function httpUrl(name: string): URL | null {

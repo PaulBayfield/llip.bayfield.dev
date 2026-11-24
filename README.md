@@ -90,7 +90,7 @@ flowchart TD
     Auth[("Authentik<br/>OIDC")]
     Tiles[("CARTO · EOX<br/>map and satellite tiles")]
     Google[("Google Places<br/>address search")]
-    Photon[("Photon<br/>fallback search")]
+    GeoPol[("GeoPol<br/>OpenStreetMap search")]
 
     You -- "uses" --> Web
     Web -- "served by, calls" --> Server
@@ -98,13 +98,13 @@ flowchart TD
     Server -- "stores" --> DB
     Server -- "sign-in" --> Auth
     Server -- "geocoding" --> Google
-    Server -. "if Google is unset or fails" .-> Photon
+    Server -. "if Google is unset or fails" .-> GeoPol
 ```
 
 | Component | Description |
 |---|---|
 | [`src`](src) | The React app: the map, the places panel, search, settings. |
-| [`server`](server) | A Hono server on Node: the app's API, sign-in, address search (Google Places, falling back to Photon), the GitHub release check, and the web build. |
+| [`server`](server) | A Hono server on Node: the app's API, sign-in, address search (Google Places, falling back to GeoPol), the GitHub release check, and the web build. |
 
 
 ## 🛠️ • Tech Stack
@@ -113,7 +113,7 @@ flowchart TD
 |---|---|
 | Frontend | [React 19](https://react.dev), TypeScript, [Vite](https://vite.dev), [MapLibre GL JS](https://maplibre.org) |
 | Map | [CARTO](https://carto.com/basemaps) Positron / Dark Matter styles, OpenStreetMap data |
-| Geocoding | [Google Places API (New)](https://developers.google.com/maps/documentation/places/web-service) and Geocoding API, falling back to [Photon](https://photon.komoot.io) (OpenStreetMap data); called by the server |
+| Geocoding | [Google Places API (New)](https://developers.google.com/maps/documentation/places/web-service) falling back to [GeoPol](https://github.com/PaulBayfield/geo.bayfield.dev) (OpenStreetMap data, Photon-compatible); called by the server |
 | Server | Node.js ≥ 24 (runs TypeScript directly), [Hono](https://hono.dev) |
 | Database | PostgreSQL via [postgres.js](https://github.com/porsager/postgres); [embedded-postgres](https://github.com/leinelissen/embedded-postgres) for local development |
 | Auth | OIDC (authorization code + PKCE) with Authentik |
@@ -162,8 +162,9 @@ cp server/.env.example server/.env
 | `DEV_LOGIN_USER` | No | Local development only: a "Development sign-in" button that signs in as this user without Authentik. Ignored unless `PUBLIC_URL` is `http://localhost` |
 | `SESSION_IDLE_DAYS` | No (default `30`) | Idle days before a session expires |
 | `CLIENT_IP_HEADER` | No | Header with the visitor IP from your proxy, for rate limiting (e.g. `cf-connecting-ip`) |
-| `GOOGLE_MAPS_API_KEY` | No | Address search with Google Maps, as in Calendar: enable **Places API (New)** and **Geocoding API** on the key. Without it, or when Google fails, Photon answers |
-| `GEOCODER_URL` | No (default `https://photon.komoot.io`) | The Photon instance used without a Google key or when Google fails; empty switches it off |
+| `GOOGLE_MAPS_API_KEY` | No | Address search with Google Maps, as in Calendar: enable **Places API (New)** on the key. Without it, or when Google fails, GeoPol answers |
+| `GEOCODER_URL` | No (default `https://geo.bayfield.dev`) | The [GeoPol](https://github.com/PaulBayfield/geo.bayfield.dev) (or any Photon) instance used without a Google key or when Google fails; empty switches it off |
+| `GEOCODER_API_KEY` | No | GeoPol API key, sent as `X-API-Key`, when the instance requires one |
 | `UMAMI_WEBSITE_ID` / `UMAMI_SCRIPT_URL` | No | [Umami](https://umami.is) analytics: the website's id and your Umami's `/script.js`. Set both to add the tracker to every page; it counts page views, including moves between pages in the app |
 | `UMAMI_HOST_URL` | No | Where the tracker sends its data, when not where the script comes from |
 | `UMAMI_DOMAINS` | No | Only track on these comma-separated hostnames (e.g. `llip.bayfield.dev`) |
@@ -251,11 +252,11 @@ Right-click (or long-press) the map to add a place there.
 ## 🗺️ • Map Data
 
 - **Base maps:** CARTO's [Positron and Dark Matter](https://github.com/CartoDB/basemap-styles) vector styles, loaded straight from CARTO by the browser. Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, © [CARTO](https://carto.com/attributions).
-- **Address search, as in Calendar:** Google Places when `GOOGLE_MAPS_API_KEY` is set, otherwise [Photon](https://photon.komoot.io) by Komoot. If Google fails (quota, billing, a key not allowed for these APIs), Photon answers instead. The server makes the calls (`/api/app/geocode`, `/api/app/place`, `/api/app/reverse`), so the key never reaches the browser, and results are biased towards the map centre.
+- **Address search, as in Calendar:** Google Places when `GOOGLE_MAPS_API_KEY` is set, otherwise [GeoPol](https://github.com/PaulBayfield/geo.bayfield.dev) (OpenStreetMap, through its Photon-compatible API). If Google fails (quota, billing, a key not allowed for these APIs), GeoPol answers instead. The server makes the calls (`/api/app/geocode`, `/api/app/place`, `/api/app/reverse`), so the key never reaches the browser, and results are biased towards the map centre.
   - Picking a Google suggestion fills in its position, address, website, price level and category. Each search is one Google autocomplete session (one billable session until a place is picked).
-  - Clicking the map fills the address with the Geocoding API (or Photon).
+  - Clicking the map fills the address with GeoPol (Google's Geocoding API only without `GEOCODER_URL`: it refuses keys restricted to websites).
   - The key can be a server key (restricted to those two APIs and your server's IP), or a website key that allows `https://llip.bayfield.dev/*`: the server sends that address as the referer.
-  - Point `GEOCODER_URL` at your own Photon instance if you'd rather not use the public one.
+  - Point `GEOCODER_URL` at your own GeoPol or Photon instance if you'd rather not use geo.bayfield.dev.
 
 
 ## ❤️ • Health Check
@@ -325,7 +326,7 @@ Llip also relies on:
 | [MapLibre GL JS](https://maplibre.org) | The map and the globe |
 | [CARTO](https://carto.com/basemaps) & [OpenStreetMap](https://www.openstreetmap.org) | Base maps and map data |
 | [Google Maps Platform](https://developers.google.com/maps) | Address search and place details |
-| [Photon](https://photon.komoot.io) | Address search without Google |
+| [GeoPol](https://github.com/PaulBayfield/geo.bayfield.dev) | Address search without Google, and map clicks |
 | [Lucide](https://lucide.dev) | Icons |
 | [Rosé Pine](https://rosepinetheme.com) | The Rosé Pine and Rosé Pine Dawn themes |
 

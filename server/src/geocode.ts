@@ -1,10 +1,10 @@
 // Address search, as in Calendar: Google Places when GOOGLE_MAPS_API_KEY is set (the places Google
-// Maps knows, with their website and price level), otherwise, or when Google fails, Photon
-// (OpenStreetMap). Done here rather than in the browser: the key stays on the server and the page's
+// Maps knows, with their website and price level), otherwise, or when Google fails, OpenStreetMap
+// through a Photon-compatible API (GeoPol at geo.bayfield.dev by default). Done here rather than in the browser: the key stays on the server and the page's
 // CSP only allows its own origin and the map.
 
 import type { Category } from "./db.ts";
-import { APP_VERSION, GEOCODER_URL, GOOGLE_MAPS_API_KEY, PUBLIC_URL } from "./config.ts";
+import { APP_VERSION, GEOCODER_API_KEY, GEOCODER_URL, GOOGLE_MAPS_API_KEY, PUBLIC_URL } from "./config.ts";
 import { HttpError } from "./http.ts";
 
 export interface GeoResult {
@@ -215,9 +215,10 @@ function photonResult(f: PhotonFeature): GeoResult {
 async function photon(path: string, params: Record<string, string>): Promise<GeoResult[]> {
   if (!GEOCODER_URL) throw new HttpError(503, "Address search is switched off on this server");
   const res = await fetch(`${GEOCODER_URL}${path}?${new URLSearchParams(params)}`, {
-    headers: { "user-agent": `Llip/${APP_VERSION}` },
+    headers: { "user-agent": `Llip/${APP_VERSION}`, ...(GEOCODER_API_KEY ? { "X-API-Key": GEOCODER_API_KEY } : {}) },
     signal: AbortSignal.timeout(8000),
   }).catch(() => null);
+  if (res && !res.ok) console.warn(`Geocoder answered ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
   if (!res?.ok) throw new HttpError(503, "Address search isn't answering, try again in a moment");
   const json = (await res.json()) as { features?: PhotonFeature[] };
   return (json.features ?? []).map(photonResult);
@@ -233,21 +234,30 @@ export async function suggest(q: string, lang?: string, near: { lat: number; lng
     try {
       return await googleSuggest(q, lang2(lang), near, session);
     } catch (e) {
-      // Quota, billing, a key restricted to other APIs…: Photon still answers.
-      console.warn("Google Places failed, falling back to Photon:", e);
+      // Quota, billing, a key restricted to other APIs…: GeoPol still answers.
+      console.warn("Google Places failed, falling back to GeoPol:", e);
     }
   }
   return photon("/api", { q, limit: "8", lang: lang2(lang), ...(near ? { lat: String(near.lat), lon: String(near.lng) } : {}) });
 }
 
+/**
+ * A map click: GeoPol first, Google's Geocoding API only without a GeoPol (or when it fails). The
+ * Geocoding API refuses keys restricted to websites (Calendar's browser key works for Places only).
+ */
 export async function reverse(lat: number, lng: number, lang?: string): Promise<GeoResult | null> {
-  if (GOOGLE_MAPS_API_KEY) {
+  if (GEOCODER_URL) {
     try {
-      return await googleReverse(lat, lng, lang2(lang));
+      const [hit] = await photon("/reverse", { lat: String(lat), lon: String(lng), limit: "1", lang: lang2(lang) });
+      return hit ?? null;
     } catch (e) {
-      console.warn("Google geocoding failed, falling back to Photon:", e);
+      if (!GOOGLE_MAPS_API_KEY) throw e;
+      console.warn("GeoPol reverse failed, falling back to Google geocoding:", e);
     }
   }
-  const [hit] = await photon("/reverse", { lat: String(lat), lon: String(lng), limit: "1", lang: lang2(lang) });
-  return hit ?? null;
+  if (!GOOGLE_MAPS_API_KEY) throw new HttpError(503, "Address search is switched off on this server");
+  return googleReverse(lat, lng, lang2(lang)).catch((e) => {
+    console.warn("Google geocoding failed:", e);
+    throw new HttpError(503, "Address search isn't answering, try again in a moment");
+  });
 }
