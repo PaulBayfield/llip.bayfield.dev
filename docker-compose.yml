@@ -6,6 +6,9 @@ services:
     environment:
       DATABASE_URL: postgres://llip:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@llip-db:5432/llip
       DATABASE_POOL_MAX: "10"
+      # Address search (GeoPol, Photon-compatible): set in .env next to this file (empty URL: off).
+      GEOCODER_URL: ${GEOCODER_URL-https://geo.bayfield.dev}
+      GEOCODER_API_KEY: ${GEOCODER_API_KEY:-}
     ports:
       - "8800:8800"
     depends_on:
