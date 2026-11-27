@@ -3,7 +3,7 @@
 // (see server/src/public.ts).
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { AuthConfig, Category, PublicPlace } from "../lib/api";
+import type { AuthConfig, Category, PublicPlace, Season } from "../lib/api";
 import { densest, type MapApi } from "../lib/app";
 import { MOBILE_QUERY, useApi, useMediaQuery } from "../lib/hooks";
 import type { Route } from "../lib/router";
@@ -40,12 +40,13 @@ export function PublicPage({ place: selected, navigate }: { place?: string; navi
   const [about, setAbout] = useState(() => !selected && !aboutSeen());
   const [list, setList] = useState<PublicList>("all");
   const [category, setCategory] = useState<Category | null>(null);
+  const [season, setSeason] = useState<Season | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   // On phones the sidebar is a drawer and the list a sheet, both closed at first (as in the app).
   const [drawer, setDrawer] = useState(false);
   const [mobilePanel, setMobilePanel] = useState(false);
   const all = useMemo(() => req.data ?? [], [req.data]);
-  const visible = useMemo(() => all.filter((p) => publicMatches(p, category, list)), [all, category, list]);
+  const visible = useMemo(() => all.filter((p) => publicMatches(p, category, list, season)), [all, category, list, season]);
   const closeAbout = () => {
     setAbout(false);
     try {
@@ -66,6 +67,7 @@ export function PublicPage({ place: selected, navigate }: { place?: string; navi
   );
   const pickList = useCallback((l: PublicList) => (setList(l), setDrawer(false)), []);
   const pickCategory = useCallback((c: Category | null) => (setCategory(c), setDrawer(false)), []);
+  const pickSeason = useCallback((s: Season | null) => (setSeason(s), setDrawer(false)), []);
 
   const sidebarVisible = mobile ? drawer : settings.sidebar;
   const panelVisible = mobile ? mobilePanel : settings.panel;
@@ -143,14 +145,14 @@ export function PublicPage({ place: selected, navigate }: { place?: string; navi
   }
 
   const current = selected ? all.find((p) => p.id === selected) : undefined;
-  const title = category ? t(categoryLabel(category)) : list === "all" ? t("appName") : t(publicListLabel(list));
+  const title = category ? t(categoryLabel(category)) : season ? t(seasonLabel(season)) : list === "all" ? t("appName") : t(publicListLabel(list));
 
   return (
     <div className="app">
       {sidebarVisible && (
         <>
           {mobile && <div className="sidebar-backdrop" onClick={() => setDrawer(false)} />}
-          <PublicSidebar places={all} list={list} category={category} onList={pickList} onCategory={pickCategory} onToggle={toggleSidebar} onSearch={() => setSearchOpen(true)} />
+          <PublicSidebar places={all} list={list} category={category} season={season} onList={pickList} onCategory={pickCategory} onSeason={pickSeason} onToggle={toggleSidebar} onSearch={() => setSearchOpen(true)} />
         </>
       )}
       <main className="main">
@@ -207,7 +209,7 @@ export function PublicPage({ place: selected, navigate }: { place?: string; navi
         <PublicPlaceList
           places={visible}
           loading={!req.data}
-          title={category ? t(categoryLabel(category)) : t(publicListLabel(list))}
+          title={category ? t(categoryLabel(category)) : season ? t(seasonLabel(season)) : t(publicListLabel(list))}
           map={map}
           onOpen={(p) => {
             if (mobile) setMobilePanel(false);
@@ -221,7 +223,7 @@ export function PublicPage({ place: selected, navigate }: { place?: string; navi
           <PublicPlaceDetails key={current.id} place={current} map={map} onClose={() => open(null)} />
         </PlacePopover>
       )}
-      {searchOpen && <PublicSearch places={all} onOpen={openPlace} onList={pickList} onCategory={pickCategory} onClose={() => setSearchOpen(false)} />}
+      {searchOpen && <PublicSearch places={all} onOpen={openPlace} onList={pickList} onCategory={pickCategory} onSeason={pickSeason} onClose={() => setSearchOpen(false)} />}
     </div>
   );
 }

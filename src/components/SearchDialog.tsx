@@ -8,6 +8,7 @@ import { useApp, type SettingsPage } from "../lib/app";
 import { useSettings } from "../lib/settings";
 import type { StringKey } from "../lib/i18n";
 import { CATEGORIES, CategoryBadge, CategoryIcon, categoryLabel } from "./categories";
+import { SEASONS, SeasonIcon, seasonLabel } from "./seasons";
 import { Bookmark, Gear, MapIcon, MapPin, Plus, Search } from "./icons";
 
 interface Result {
@@ -92,6 +93,9 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
     if (q) {
       for (const c of CATEGORIES.filter((c) => keep(t(categoryLabel(c))))) {
         out.push({ key: `cat:${c}`, section: "categories", title: t(categoryLabel(c)), icon: <CategoryIcon category={c} />, run: done(() => setFilters({ category: c })) });
+      }
+      for (const s of SEASONS.filter((s) => keep(t(seasonLabel(s))))) {
+        out.push({ key: `season:${s}`, section: "seasons", title: t(seasonLabel(s)), icon: <SeasonIcon season={s} />, run: done(() => setFilters({ season: s })) });
       }
       for (const [i, a] of addresses.entries()) {
         out.push({

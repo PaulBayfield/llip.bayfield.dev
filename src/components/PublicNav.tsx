@@ -3,12 +3,12 @@
 // looks through the places already on the page (address search calls Google, for members only).
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import type { Category, PublicPlace } from "../lib/api";
+import type { Category, PublicPlace, Season } from "../lib/api";
 import { distance, type MapApi } from "../lib/app";
 import type { StringKey } from "../lib/i18n";
 import { useSettings } from "../lib/settings";
 import { CATEGORIES, CATEGORY_COLORS, CategoryBadge, CategoryIcon, categoryLabel, categoryName } from "./categories";
-import { SEASON_COLORS, SeasonIcon, seasonLabel } from "./seasons";
+import { SEASONS, SEASON_COLORS, SeasonIcon, seasonLabel } from "./seasons";
 import { MapIcon, MapPin, PanelLeft, Search, Star, Lock, X } from "./icons";
 import { inBounds } from "./PlacePanel";
 import { PRICES, PriceTag, priceLabel, priceSymbol } from "./Price";
@@ -18,8 +18,9 @@ import { Stars } from "./Stars";
 /** The public lists: everything, 4 stars and up, private places. */
 export type PublicList = "all" | "top" | "private";
 
-export function publicMatches(p: PublicPlace, category: Category | null, list: PublicList): boolean {
+export function publicMatches(p: PublicPlace, category: Category | null, list: PublicList, season: Season | null = null): boolean {
   if (category && p.category !== category) return false;
+  if (season && p.season !== season) return false;
   if (list === "top") return (p.rating ?? 0) >= 4;
   if (list === "private") return p.restricted;
   return true;
@@ -31,12 +32,14 @@ interface Filters {
   places: PublicPlace[];
   list: PublicList;
   category: Category | null;
+  season: Season | null;
   onList: (list: PublicList) => void;
   onCategory: (category: Category | null) => void;
+  onSeason: (season: Season | null) => void;
 }
 
-/** The app's sidebar, public: the lists and the categories, with their counts. */
-export function PublicSidebar({ places, list, category, onList, onCategory, onToggle, onSearch }: Filters & { onToggle: () => void; onSearch: () => void }) {
+/** The app's sidebar, public: the lists, the categories and the seasons, with their counts. */
+export function PublicSidebar({ places, list, category, season, onList, onCategory, onSeason, onToggle, onSearch }: Filters & { onToggle: () => void; onSearch: () => void }) {
   const { t, f, settings } = useSettings();
   const lists: { id: PublicList; icon: ReactNode }[] = [
     { id: "all", icon: <MapIcon /> },
@@ -60,10 +63,11 @@ export function PublicSidebar({ places, list, category, onList, onCategory, onTo
         {lists.map((l) => (
           <button
             key={l.id}
-            className={`sidebar-row${list === l.id && !category ? " active" : ""}`}
+            className={`sidebar-row${list === l.id && !category && !season ? " active" : ""}`}
             onClick={() => {
               onList(l.id);
               onCategory(null);
+              onSeason(null);
             }}
           >
             {l.icon}
@@ -77,7 +81,7 @@ export function PublicSidebar({ places, list, category, onList, onCategory, onTo
         <div className="sidebar-group">
           <div className="sidebar-group-title">{t("categories")}</div>
           {CATEGORIES.map((c) => {
-            const n = places.filter((p) => publicMatches(p, c, list)).length;
+            const n = places.filter((p) => publicMatches(p, c, list, season)).length;
             return (
               <button
                 key={c}
@@ -89,6 +93,26 @@ export function PublicSidebar({ places, list, category, onList, onCategory, onTo
                   <CategoryIcon category={c} />
                 </span>
                 <span className="row-label">{t(categoryLabel(c))}</span>
+                <span className="row-meta">{n ? f.number(n) : ""}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="sidebar-group">
+          <div className="sidebar-group-title">{t("seasons")}</div>
+          {SEASONS.map((s) => {
+            const n = places.filter((p) => publicMatches(p, category, list, s)).length;
+            return (
+              <button
+                key={s}
+                className={`sidebar-row${season === s ? " active" : ""}${n === 0 ? " empty" : ""}`}
+                onClick={() => onSeason(season === s ? null : s)}
+                style={{ "--c": SEASON_COLORS[s] } as CSSProperties}
+              >
+                <span className="category-icon-tinted">
+                  <SeasonIcon season={s} />
+                </span>
+                <span className="row-label">{t(seasonLabel(s))}</span>
                 <span className="row-meta">{n ? f.number(n) : ""}</span>
               </button>
             );
@@ -240,8 +264,8 @@ interface Result {
 
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-/** Ctrl+K / "/": the app's palette, public. Places, lists and categories only: nothing leaves the page. */
-export function PublicSearch({ places, onOpen, onList, onCategory, onClose }: Omit<Filters, "list" | "category"> & { onOpen: (p: PublicPlace) => void; onClose: () => void }) {
+/** Ctrl+K / "/": the app's palette, public. Places, lists, categories and seasons only: nothing leaves the page. */
+export function PublicSearch({ places, onOpen, onList, onCategory, onSeason, onClose }: Omit<Filters, "list" | "category" | "season"> & { onOpen: (p: PublicPlace) => void; onClose: () => void }) {
   const { t, f } = useSettings();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -274,15 +298,18 @@ export function PublicSearch({ places, onOpen, onList, onCategory, onClose }: Om
       ];
       for (const [list, icon] of lists) {
         if (keep(t(publicListLabel(list)))) {
-          out.push({ key: `list:${list}`, section: "pages", title: t(publicListLabel(list)), icon, run: done(() => (onList(list), onCategory(null))) });
+          out.push({ key: `list:${list}`, section: "pages", title: t(publicListLabel(list)), icon, run: done(() => (onList(list), onCategory(null), onSeason(null))) });
         }
       }
       for (const c of CATEGORIES.filter((c) => keep(t(categoryLabel(c))))) {
         out.push({ key: `cat:${c}`, section: "categories", title: t(categoryLabel(c)), icon: <CategoryIcon category={c} />, run: done(() => onCategory(c)) });
       }
+      for (const s of SEASONS.filter((s) => keep(t(seasonLabel(s))))) {
+        out.push({ key: `season:${s}`, section: "seasons", title: t(seasonLabel(s)), icon: <SeasonIcon season={s} />, run: done(() => onSeason(s)) });
+      }
     }
     return out;
-  }, [q, places, t, f, onOpen, onList, onCategory, onClose]);
+  }, [q, places, t, f, onOpen, onList, onCategory, onSeason, onClose]);
 
   useEffect(() => setActive(0), [q]);
   useEffect(() => {
