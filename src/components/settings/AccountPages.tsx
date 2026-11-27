@@ -14,7 +14,7 @@ import { ProfileStats } from "./ProfileStats";
 
 export function ProfilePage() {
   const { t } = useSettings();
-  const { me, signOut } = useApp();
+  const { me, signOut, openProfile } = useApp();
   const { save, busy } = useSaveProfile();
   const toast = useToast();
   const [name, setName] = useState(me.name);
@@ -27,6 +27,11 @@ export function ProfilePage() {
       <section className="settings-rows">
         <Row label={t("username")} hint={t("usernameHint")}>
           <span className="muted">{me.id}</span>
+        </Row>
+        <Row label={t("yourPlaces")} hint={me.privateProfile ? t("yourProfilePrivate") : undefined}>
+          <button className="text-button" onClick={() => openProfile(me.id)}>
+            {t("seeMyPlaces")}
+          </button>
         </Row>
         <Row label={t("nameLabel")}>
           <form

@@ -126,6 +126,9 @@ const MIGRATIONS: string[] = [
   /* 8: seasonal places (Christmas markets, ice rinks, summer beaches…); null for all year round */ `
   ALTER TABLE places ADD COLUMN season text CHECK (season IN ('christmas', 'winter', 'spring', 'summer', 'autumn'));
   `,
+  /* 9: private profiles, set by an admin: the others see neither the person's name nor their profile page */ `
+  ALTER TABLE users ADD COLUMN private_profile boolean NOT NULL DEFAULT false;
+  `,
 ];
 
 export async function migrate() {

@@ -209,7 +209,7 @@ export function inBounds(p: { lat: number; lng: number }, b: { west: number; sou
 
 export function PlaceDetails({ id, variant }: { id: string; variant: "popover" | "panel" }) {
   const { t, f, update } = useSettings();
-  const { me, openPlace, startDraft, reloadPlaces, map, places } = useApp();
+  const { me, openPlace, openProfile, startDraft, reloadPlaces, map, places } = useApp();
   const toast = useToast();
   const req = useApi<PlaceDetail>(`/app/places/${id}`);
   const [deleting, setDeleting] = useState(false);
@@ -412,7 +412,26 @@ export function PlaceDetails({ id, variant }: { id: string; variant: "popover" |
             </a>
           </div>
           <span className="small muted">
-            {place.createdByName ? t("addedBy", { name: place.createdBy === me.id ? t("you") : place.createdByName, when: f.relative(place.createdAt, t) }) : t("addedByUnknown", { when: f.relative(place.createdAt, t) })}
+            {place.createdByName && place.createdBy ? (
+              <>
+                {t("addedBy", { name: "\u0000", when: f.relative(place.createdAt, t) })
+                  .split("\u0000")
+                  .map((part, i) =>
+                    i === 0 ? (
+                      part
+                    ) : (
+                      <span key={i}>
+                        <button className="author-link" title={t("viewProfile")} onClick={() => openProfile(place.createdBy!)}>
+                          {place.createdBy === me.id ? t("you") : place.createdByName}
+                        </button>
+                        {part}
+                      </span>
+                    ),
+                  )}
+              </>
+            ) : (
+              t("addedByUnknown", { when: f.relative(place.createdAt, t) })
+            )}
           </span>
         </section>
 
@@ -426,12 +445,19 @@ export function PlaceDetails({ id, variant }: { id: string; variant: "popover" |
         <section className="panel-section">
           <div className="panel-subtitle">{t("reviews")}</div>
           {req.data && others.length === 0 && !mine && <p className="muted small">{t("noReviews")}</p>}
-          {[...(mine ? [mine] : []), ...others].map((r) => (
-            <div key={r.userId} className="review">
-              <Avatar name={r.userName} size={26} />
+          {[...(mine ? [mine] : []), ...others].map((r, i) => (
+            <div key={r.userId ?? `anonymous-${i}`} className="review">
+              <Avatar name={r.userName ?? "?"} size={26} />
               <div className="review-body">
                 <div className="review-head">
-                  <span className="review-author">{r.userId === me.id ? t("you") : r.userName}</span>
+                  {r.userId ? (
+                    <button className="review-author author-link" title={t("viewProfile")} onClick={() => openProfile(r.userId!)}>
+                      {r.userId === me.id ? t("you") : r.userName}
+                    </button>
+                  ) : (
+                    // A private profile: no name, no profile page.
+                    <span className="review-author muted">{t("anonymous")}</span>
+                  )}
                   <Stars value={r.rating} size={12} />
                 </div>
                 {r.comment && <p className="review-comment">{r.comment}</p>}

@@ -54,6 +54,8 @@ export interface Me {
   ssoLinked: boolean;
   /** Custom instructions for the assistant (MCP). */
   instructions: string;
+  /** Set by an admin: the others see neither my name nor my profile. */
+  privateProfile: boolean;
   createdAt: string;
 }
 
@@ -71,7 +73,7 @@ export interface Place {
   restricted: boolean;
   /** Only worth it at that time of year (Christmas markets, ice rinks…); null all year round. */
   season: Season | null;
-  /** Null once its author deleted their account. */
+  /** Null once its author deleted their account, or when their profile is private. */
   createdBy: string | null;
   createdByName: string | null;
   createdAt: string;
@@ -105,8 +107,9 @@ export interface PublicPlace {
 }
 
 export interface Review {
-  userId: string;
-  userName: string;
+  /** Both null for someone else's private profile: shown as anonymous. */
+  userId: string | null;
+  userName: string | null;
   rating: number;
   comment: string;
   createdAt: string;
@@ -197,11 +200,31 @@ export interface AdminUser {
   name: string;
   email: string | null;
   role: Role;
+  privateProfile: boolean;
   ssoLinked: boolean;
   createdAt: string;
   lastSeenAt: string | null;
   places: number;
   reviews: number;
+}
+
+/** GET /app/profiles/:id/places: everything someone rated, newest first (their profile page). */
+export interface UserPlaces {
+  user: { id: string; name: string; role: Role; memberSince: string; privateProfile: boolean };
+  places: {
+    id: string;
+    name: string;
+    category: Category;
+    address: string;
+    price: number | null;
+    restricted: boolean;
+    season: Season | null;
+    rating: number;
+    comment: string;
+    visitedAt: string;
+    updatedAt: string;
+    averageRating: number;
+  }[];
 }
 
 /** A visit (review) with its place, in a profile. */

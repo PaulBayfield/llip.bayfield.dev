@@ -10,7 +10,7 @@ import { sha256 } from "./crypto.ts";
 import { HttpError, rateLimit } from "./http.ts";
 import { publish } from "./events.ts";
 import { buildProfile } from "./profile.ts";
-import { getUser, type User } from "./users.ts";
+import { canSeeProfile, getUser, isShown, shownId, shownName, type User } from "./users.ts";
 import { trackEvent } from "./analytics.ts";
 
 type McpEnv = { Variables: { user: User } };
@@ -83,7 +83,8 @@ async function userArg(v: unknown, me: User) {
   const id = text(v, 63);
   if (!id || id === me.id) return me;
   const user = (await getUser(id)) ?? (await sql<User[]>`SELECT * FROM users WHERE lower(id) = lower(${id}) OR lower(name) = lower(${id}) LIMIT 1`)[0];
-  if (!user) throw new ToolError(`Nobody is called ${id} (see list_friends)`);
+  // A private profile is as good as unknown: same answer, so nothing tells it exists.
+  if (!user || !canSeeProfile(user, me)) throw new ToolError(`Nobody is called ${id} (see list_friends)`);
   return user;
 }
 
@@ -99,13 +100,13 @@ const placeColumns = (userId: string, near: { lat: number; lng: number } | null)
   -- Seasonal: only worth it at that time of year; null all year round.
   p.season,
   ${PUBLIC_URL} || '/p/' || p.id AS link,
-  coalesce(nullif(u.name, ''), u.id) AS added_by, p.created_at AS added_at,
+  ${shownName("u", userId)} AS added_by, p.created_at AS added_at,
   (SELECT round(avg(r.rating)::numeric, 2)::float FROM reviews r WHERE r.place_id = p.id) AS rating,
   (SELECT count(*)::int FROM reviews r WHERE r.place_id = p.id) AS review_count,
   (SELECT r.rating FROM reviews r WHERE r.place_id = p.id AND r.user_id = ${userId}) AS my_rating,
   EXISTS (SELECT 1 FROM saves s WHERE s.place_id = p.id AND s.user_id = ${userId}) AS on_my_todo_list,
   (SELECT coalesce(array_agg(coalesce(nullif(su.name, ''), su.id)), '{}') FROM saves s JOIN users su ON su.id = s.user_id
-     WHERE s.place_id = p.id AND s.user_id <> ${userId}) AS wanted_by
+     WHERE s.place_id = p.id AND s.user_id <> ${userId} AND ${isShown("su", userId)}) AS wanted_by
   ${near ? sql`, round(${distanceKm(near.lat, near.lng)}::numeric, 2)::float AS distance_km` : sql``}`;
 
 export function nearArg(args: Args) {
@@ -161,7 +162,7 @@ const TOOLS: Record<string, Tool> = {
                (SELECT count(*)::int FROM reviews r WHERE r.user_id = u.id) AS visits,
                (SELECT count(*)::int FROM saves s WHERE s.user_id = u.id
                   AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.place_id = s.place_id AND r.user_id = s.user_id)) AS todo
-        FROM users u ORDER BY visits DESC, u.id`,
+        FROM users u WHERE ${isShown("u", me.id)} ORDER BY visits DESC, u.id`,
   },
 
   search_places: {
@@ -212,7 +213,7 @@ const TOOLS: Record<string, Tool> = {
       const { id } = await placeExists(args.id);
       const [place] = await sql`SELECT ${placeColumns(me.id, null)} FROM places p LEFT JOIN users u ON u.id = p.created_by WHERE p.id = ${id}`;
       const reviews = await sql`
-        SELECT r.user_id AS username, coalesce(nullif(u.name, ''), u.id) AS name, r.rating, r.comment, r.created_at AS visited_at
+        SELECT ${shownId("u", me.id)} AS username, coalesce(${shownName("u", me.id)}, 'someone') AS name, r.rating, r.comment, r.created_at AS visited_at
         FROM reviews r JOIN users u ON u.id = r.user_id
         WHERE r.place_id = ${id} ORDER BY r.updated_at DESC`;
       return { ...place, reviews };

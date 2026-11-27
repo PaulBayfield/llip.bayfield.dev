@@ -9,6 +9,7 @@ import { Sidebar } from "./components/Sidebar";
 import { SignIn } from "./components/SignIn";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { SearchDialog } from "./components/SearchDialog";
+import { UserProfileDialog } from "./components/UserProfileDialog";
 import { SavedPage } from "./components/SavedPage";
 import { PublicPage } from "./components/PublicPage";
 import { Toolbar } from "./components/Toolbar";
@@ -90,6 +91,7 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
   const [drawer, setDrawer] = useState(false);
   const [mobilePanel, setMobilePanel] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [profileUser, setProfileUser] = useState<string | null>(null);
   const [draft, setDraftState] = useState<Draft | null>(null);
   const [map, setMap] = useState<MapApi | null>(null);
   const [menu, setMenu] = useState<{ lng: number; lat: number; x: number; y: number } | null>(null);
@@ -133,7 +135,8 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
       reload();
       window.dispatchEvent(new CustomEvent<LiveChange>("llip:change", { detail: change }));
       if (change.kind === "place" && change.action === "deleted" && change.placeId === place) close();
-      if (change.by === me) return;
+      // No name: someone with a private profile (see server/src/events.ts).
+      if (change.by === me || !change.byName) return;
       if (change.kind === "place" && change.action === "created") toast(t("liveAdded", { name: change.byName, place: change.name }));
       else if (change.kind === "review" && change.action === "created") toast(t("liveReviewed", { name: change.byName, place: change.name }));
     });
@@ -274,6 +277,11 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
     panelVisible,
     togglePanel,
     openSearch: () => setSearchOpen(true),
+    openProfile: (id) => {
+      // Opened from Settings → Profile: the places it lists open on the map, behind.
+      setSettingsPage(null);
+      setProfileUser(id);
+    },
     toggleSave,
   };
 
@@ -372,6 +380,7 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
       </div>
       {searchOpen && <SearchDialog onClose={() => setSearchOpen(false)} />}
       {settingsPage && <SettingsDialog page={settingsPage} onClose={() => setSettingsPage(null)} />}
+      {profileUser && <UserProfileDialog key={profileUser} userId={profileUser} onClose={() => setProfileUser(null)} />}
     </AppContext.Provider>
   );
 }

@@ -75,6 +75,8 @@ export interface AppContextValue {
   panelVisible: boolean;
   togglePanel: () => void;
   openSearch: () => void;
+  /** Someone's profile: every place they rated (refused by the server for a private one). */
+  openProfile: (userId: string) => void;
   /** Adds the place to my to-do list, or takes it off. */
   toggleSave: (place: Place) => Promise<void>;
 }

@@ -1111,3 +1111,71 @@
   display: block;
   margin-top: 2px;
 }
+
+/* A person's name that opens their profile (review author, "Added by"). */
+.author-link {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.author-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Someone's profile dialog: the places they rated. */
+.user-profile {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+.user-profile-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.user-profile-who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 14px;
+}
+.user-profile-who .badge {
+  margin-left: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  vertical-align: middle;
+}
+.user-profile .segmented {
+  align-self: flex-start;
+}
+.user-profile-list {
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+}
+.user-profile-row {
+  /* The list scrolls: rows keep their height instead of shrinking to fit. */
+  flex-shrink: 0;
+  width: 100%;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.user-profile-row:hover {
+  background: var(--hover);
+}
+.user-profile-comment {
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

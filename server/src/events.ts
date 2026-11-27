@@ -10,6 +10,7 @@ export interface Change {
   placeId: string;
   /** The place's name, for "Camille added Septime". */
   name: string;
+  /** Both empty for someone with a private profile. */
   by: string;
   byName: string;
 }
@@ -43,8 +44,8 @@ export function subscribe(fn: (change: Change) => void): () => void {
   return () => listeners.delete(fn);
 }
 
-/** Tells every open app about a change. Never fails the request that made it. */
+/** Tells every open app about a change. Never fails the request that made it. A private profile stays anonymous (and gets no toast). */
 export async function publish(user: User, change: Omit<Change, "by" | "byName">) {
-  const full: Change = { ...change, by: user.id, byName: user.name || user.id };
+  const full: Change = user.privateProfile ? { ...change, by: "", byName: "" } : { ...change, by: user.id, byName: user.name || user.id };
   await sql.notify(CHANNEL, JSON.stringify(full)).catch((e) => console.error("Live updates: NOTIFY failed", e));
 }

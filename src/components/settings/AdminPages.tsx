@@ -5,7 +5,7 @@ import { invalidate, useApi } from "../../lib/hooks";
 import { useSettings } from "../../lib/settings";
 import type { UpdateCheck } from "../../lib/updates";
 import { ConfirmDialog, CopyButton, Dialog, Dropdown, useToast } from "../common";
-import { Check, ExternalLink, MoreHorizontal, Plus } from "../icons";
+import { Check, ExternalLink, Eye, EyeOff, Lock, MoreHorizontal, Plus } from "../icons";
 import { PageHeader, Row, Switch } from "./common";
 
 /** The anonymous public page (/public): ratings without comments or names, for anyone. */
@@ -94,15 +94,32 @@ export function UsersPage() {
                     </span>
                   )}
                   {!u.ssoLinked && <span className="badge" title={t("pendingHint")}>{t("pending")}</span>}
+                  {u.privateProfile && (
+                    <span className="badge" title={t("privateProfileHint")}>
+                      <Lock size={11} /> {t("privateProfile")}
+                    </span>
+                  )}
                 </span>
                 <span className="small muted">
                   {u.email ?? "—"} · {u.lastSeenAt ? t("lastSeen", { when: f.relative(u.lastSeenAt, t) }) : t("neverSeen")} · {t("userStats", { places: u.places, reviews: u.reviews })}
                 </span>
               </div>
-              {u.id !== me.id && (
-                <Dropdown button={(_, toggle) => <button className="icon-button small" aria-label="More" onClick={toggle}><MoreHorizontal size={14} /></button>}>
-                  {(close) => (
+              <Dropdown button={(_, toggle) => <button className="icon-button small" aria-label="More" onClick={toggle}><MoreHorizontal size={14} /></button>}>
+                {(close) => (
+                  <>
+                    <button
+                      title={t("privateProfileHint")}
+                      onClick={() => {
+                        close();
+                        void patch(u.id, { privateProfile: !u.privateProfile });
+                      }}
+                    >
+                      {u.privateProfile ? t("makeVisible") : t("makePrivate")}
+                      {u.privateProfile ? <Eye size={14} /> : <EyeOff size={14} />}
+                    </button>
+                    {u.id !== me.id && (
                     <>
+                      <div className="menu-separator" />
                       <div className="menu-label">{t("role")}</div>
                       {ROLES.map((role) => (
                         <button
@@ -139,9 +156,10 @@ export function UsersPage() {
                         {t("deleteUser")}
                       </button>
                     </>
-                  )}
-                </Dropdown>
-              )}
+                    )}
+                  </>
+                )}
+              </Dropdown>
             </div>
           ))}
         </div>

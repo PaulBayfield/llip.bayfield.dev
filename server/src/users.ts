@@ -15,6 +15,8 @@ export interface User {
   role: Role;
   /** Custom instructions for the assistant (MCP), written by the user. */
   instructions: string;
+  /** Set by an admin: the others see neither their name nor their profile. */
+  privateProfile: boolean;
   createdAt: Date;
   lastSeenAt: Date | null;
 }
@@ -34,9 +36,27 @@ export function meView(u: User) {
     /** False for accounts created by an admin until their first sign-in. */
     ssoLinked: !!u.oidcSub,
     instructions: u.instructions,
+    privateProfile: u.privateProfile,
     createdAt: u.createdAt,
   };
 }
+
+// Private profiles: everyone but the person themselves sees them as anonymous. `alias` is the
+// users table's alias in the query, `viewerId` who is looking.
+
+/** Someone's name: null for a private profile, unless it's the viewer's own. */
+export const shownName = (alias: string, viewerId: string) =>
+  sql`CASE WHEN ${sql(alias)}.private_profile AND ${sql(alias)}.id <> ${viewerId} THEN NULL ELSE coalesce(nullif(${sql(alias)}.name, ''), ${sql(alias)}.id) END`;
+
+/** Someone's username: null for a private profile, unless it's the viewer's own. */
+export const shownId = (alias: string, viewerId: string) =>
+  sql`CASE WHEN ${sql(alias)}.private_profile AND ${sql(alias)}.id <> ${viewerId} THEN NULL ELSE ${sql(alias)}.id END`;
+
+/** Whether the viewer may see someone by name. */
+export const isShown = (alias: string, viewerId: string) => sql`(NOT ${sql(alias)}.private_profile OR ${sql(alias)}.id = ${viewerId})`;
+
+/** Whether `viewer` may open someone's profile: their own, or one that isn't private. */
+export const canSeeProfile = (target: User, viewer: User) => target.id === viewer.id || !target.privateProfile;
 
 /** Usernames: keep them simple. */
 export const USERNAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$/;

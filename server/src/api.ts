@@ -14,24 +14,24 @@ import { HttpError, bad, body, rateLimit, str } from "./http.ts";
 import { RELEASES_URL, updateStatus } from "./updates.ts";
 import { publish, subscribe } from "./events.ts";
 import { geocoder, placeDetails, reverse, suggest } from "./geocode.ts";
-import { USERNAME, getUser, isRole, meView, type User } from "./users.ts";
+import { USERNAME, canSeeProfile, getUser, isRole, isShown, meView, shownId, shownName, type User } from "./users.ts";
 
 export const api = new Hono<AppEnv>();
 api.use("*", requireUser);
 
 // --- Places ---
 
-/** Every place with its average rating, review count and the user's own rating. */
+/** Every place with its average rating, review count and the user's own rating. Private profiles stay anonymous (see users.ts). */
 const PLACE_COLUMNS = (userId: string) => sql`
   p.id::text AS id, p.name, p.category, p.lat, p.lng, p.address, p.url, p.price, p.restricted, p.season,
-  p.created_by, coalesce(nullif(u.name, ''), u.id) AS created_by_name, p.created_at, p.updated_at,
+  ${shownId("u", userId)} AS created_by, ${shownName("u", userId)} AS created_by_name, p.created_at, p.updated_at,
   (SELECT round(avg(r.rating)::numeric, 2)::float FROM reviews r WHERE r.place_id = p.id) AS rating,
   (SELECT count(*)::int FROM reviews r WHERE r.place_id = p.id) AS review_count,
   (SELECT r.rating FROM reviews r WHERE r.place_id = p.id AND r.user_id = ${userId}) AS my_rating,
   (SELECT s.created_at FROM saves s WHERE s.place_id = p.id AND s.user_id = ${userId}) AS saved_at,
   (SELECT coalesce(array_agg(coalesce(nullif(su.name, ''), su.id) ORDER BY s.created_at), '{}')
      FROM saves s JOIN users su ON su.id = s.user_id
-     WHERE s.place_id = p.id AND s.user_id <> ${userId}) AS saved_by`;
+     WHERE s.place_id = p.id AND s.user_id <> ${userId} AND ${isShown("su", userId)}) AS saved_by`;
 
 const isId = (id: string) => /^\d{1,18}$/.test(id);
 
@@ -120,7 +120,7 @@ api.get("/places/:id", async (c) => {
   if (!isId(id)) throw new HttpError(404, "Not found");
   const place = await getPlace(id, user.id);
   const reviews = await sql`
-    SELECT r.user_id, coalesce(nullif(u.name, ''), u.id) AS user_name, r.rating, r.comment, r.created_at, r.updated_at
+    SELECT ${shownId("u", user.id)} AS user_id, ${shownName("u", user.id)} AS user_name, r.rating, r.comment, r.created_at, r.updated_at
     FROM reviews r JOIN users u ON u.id = r.user_id
     WHERE r.place_id = ${id}
     ORDER BY (r.user_id = ${user.id}) DESC, r.updated_at DESC`;
@@ -312,12 +312,36 @@ api.post("/profile/delete-account", async (c) => {
   return c.json({ ok: true });
 });
 
-/** Someone's taste and stats, from their reviews, comments and to-do list (see profile.ts). Everyone's is visible, as their reviews are. */
+/** Someone whose profile the signed-in user may open: their own, or one an admin didn't make private. */
+async function visibleUser(id: string, me: User) {
+  const user = await getUser(id);
+  if (!user) throw new HttpError(404, "This user doesn't exist anymore");
+  if (!canSeeProfile(user, me)) throw new HttpError(403, "This profile is private");
+  return user;
+}
+
+/** Someone's taste and stats, from their reviews, comments and to-do list (see profile.ts). Visible as their reviews are, unless private. */
 api.get("/profiles/:id", async (c) => {
   const me = c.get("user");
-  const profile = await buildProfile(c.req.param("id"), c.req.param("id") === me.id);
-  if (!profile) throw new HttpError(404, "This user doesn't exist anymore");
-  return c.json(profile);
+  const user = await visibleUser(c.req.param("id"), me);
+  return c.json(await buildProfile(user.id, user.id === me.id));
+});
+
+/** Every place someone rated, with their rating and comment, newest first: their profile page. */
+api.get("/profiles/:id/places", async (c) => {
+  const me = c.get("user");
+  const user = await visibleUser(c.req.param("id"), me);
+  const places = await sql`
+    SELECT p.id::text AS id, p.name, p.category, p.address, p.price, p.restricted, p.season,
+           r.rating, r.comment, r.created_at AS visited_at, r.updated_at,
+           (SELECT round(avg(x.rating)::numeric, 2)::float FROM reviews x WHERE x.place_id = p.id) AS average_rating
+    FROM reviews r JOIN places p ON p.id = r.place_id
+    WHERE r.user_id = ${user.id}
+    ORDER BY r.created_at DESC`;
+  return c.json({
+    user: { id: user.id, name: user.name || user.id, role: user.role, memberSince: user.createdAt, privateProfile: user.privateProfile },
+    places,
+  });
 });
 
 // --- Assistant (MCP) tokens: what MCP clients sign in with ---
@@ -347,12 +371,14 @@ api.delete("/tokens/:id", async (c) => {
 
 /** Every place and review, as GeoJSON (Settings → Data). */
 api.get("/export", async (c) => {
+  const me = c.get("user").id;
   const places = await sql<Record<string, unknown>[]>`
-    SELECT p.id::text AS id, p.name, p.category, p.lat, p.lng, p.address, p.url, p.price, p.restricted, p.season, p.created_by, p.created_at,
-           coalesce(json_agg(json_build_object('user', r.user_id, 'rating', r.rating, 'comment', r.comment, 'updatedAt', r.updated_at))
+    SELECT p.id::text AS id, p.name, p.category, p.lat, p.lng, p.address, p.url, p.price, p.restricted, p.season,
+           ${shownId("u", me)} AS created_by, p.created_at,
+           coalesce(json_agg(json_build_object('user', ${shownId("ru", me)}, 'rating', r.rating, 'comment', r.comment, 'updatedAt', r.updated_at))
                     FILTER (WHERE r.user_id IS NOT NULL), '[]') AS reviews
-    FROM places p LEFT JOIN reviews r ON r.place_id = p.id
-    GROUP BY p.id ORDER BY p.created_at`;
+    FROM places p LEFT JOIN users u ON u.id = p.created_by LEFT JOIN reviews r ON r.place_id = p.id LEFT JOIN users ru ON ru.id = r.user_id
+    GROUP BY p.id, u.id ORDER BY p.created_at`;
   c.header("Content-Disposition", `attachment; filename="llip-places-${new Date().toISOString().slice(0, 10)}.geojson"`);
   return c.json({
     type: "FeatureCollection",
@@ -413,7 +439,7 @@ admin.use("*", requireAdmin);
 admin.get("/users", async (c) =>
   c.json(
     await sql`
-      SELECT u.id, u.name, u.email, u.role, (u.oidc_sub IS NOT NULL) AS sso_linked, u.created_at, u.last_seen_at,
+      SELECT u.id, u.name, u.email, u.role, u.private_profile, (u.oidc_sub IS NOT NULL) AS sso_linked, u.created_at, u.last_seen_at,
              (SELECT count(*)::int FROM places p WHERE p.created_by = u.id) AS places,
              (SELECT count(*)::int FROM reviews r WHERE r.user_id = u.id) AS reviews
       FROM users u ORDER BY u.created_at`,
@@ -444,6 +470,12 @@ admin.patch("/users/:id", async (c) => {
     if (!target) throw new HttpError(404, "This user doesn't exist anymore");
     if ((b.role === "admin" || target.role === "admin") && b.role !== target.role && groupManaged()) throw bad(GROUP_MANAGED);
     await sql`UPDATE users SET role = ${b.role} WHERE id = ${id}`;
+  }
+  // Private profile: the others see neither their name nor their profile page.
+  if (b.privateProfile !== undefined) {
+    if (typeof b.privateProfile !== "boolean") throw bad();
+    const [done] = await sql`UPDATE users SET private_profile = ${b.privateProfile} WHERE id = ${id} RETURNING 1`;
+    if (!done) throw new HttpError(404, "This user doesn't exist anymore");
   }
   if (b.signOut === true) await signOutEverywhere(id);
   return c.json({ ok: true });
