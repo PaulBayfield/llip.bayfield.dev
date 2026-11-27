@@ -4,7 +4,7 @@
 // and manage that person's to-do list. The person's custom instructions are the server's instructions.
 
 import { Hono, type Context, type Next } from "hono";
-import { sql, CATEGORIES } from "./db.ts";
+import { sql, CATEGORIES, SEASONS } from "./db.ts";
 import { APP_VERSION, PUBLIC_URL } from "./config.ts";
 import { sha256 } from "./crypto.ts";
 import { HttpError, rateLimit } from "./http.ts";
@@ -96,6 +96,8 @@ const placeColumns = (userId: string, near: { lat: number; lng: number } | null)
   p.id::text AS id, p.name, p.category, p.address, p.lat, p.lng, p.price, p.url,
   -- Private: only open on heritage days, private visits or events.
   p.restricted,
+  -- Seasonal: only worth it at that time of year; null all year round.
+  p.season,
   ${PUBLIC_URL} || '/p/' || p.id AS link,
   coalesce(nullif(u.name, ''), u.id) AS added_by, p.created_at AS added_at,
   (SELECT round(avg(r.rating)::numeric, 2)::float FROM reviews r WHERE r.place_id = p.id) AS rating,
@@ -112,6 +114,21 @@ export function nearArg(args: Args) {
   if (lat === null || lng === null) return null;
   if (Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new ToolError("lat goes from -90 to 90, lng from -180 to 180");
   return { lat, lng, radius: Math.max(0.1, num(args.radius_km) ?? 10) };
+}
+
+export const SEASON_ARG = {
+  type: "string",
+  enum: [...SEASONS],
+  description: "Only the places worth going to at that time of year (Christmas markets, ice rinks, summer spots…)",
+};
+
+/** What search_places says about seasons, shared with the public server. */
+export const SEASON_HINT = "`season` marks a place only worth going to at that time of year (null: all year round); mind today's date when recommending one.";
+
+export function seasonArg(v: unknown) {
+  if (v === undefined || v === null || v === "") return null;
+  if (!SEASONS.includes(v as (typeof SEASONS)[number])) throw new ToolError(`season is one of ${SEASONS.join(", ")}`);
+  return v as string;
 }
 
 export function categoryArg(v: unknown) {
@@ -149,11 +166,12 @@ const TOOLS: Record<string, Tool> = {
 
   search_places: {
     description:
-      "Search the group's places by name, address or what people wrote about them, and filter by category, rating, price and distance. " +
-      `Categories: ${CATEGORIES.join(", ")}. Prices go from 1 (€) to 4 (€€€€).`,
+      "Search the group's places by name, address or what people wrote about them, and filter by category, season, rating, price and distance. " +
+      `Categories: ${CATEGORIES.join(", ")}. Prices go from 1 (€) to 4 (€€€€). ${SEASON_HINT}`,
     inputSchema: schema({
       query: { type: "string", description: "Words to look for in the name, address or comments" },
       category: { type: "string", enum: [...CATEGORIES] },
+      season: SEASON_ARG,
       min_rating: { type: "number", description: "Lowest average rating, out of 5" },
       max_price: { type: "integer", minimum: 1, maximum: 4 },
       ...NEAR_ARGS,
@@ -163,6 +181,7 @@ const TOOLS: Record<string, Tool> = {
     run: async (args, me) => {
       const q = text(args.query, 100);
       const category = categoryArg(args.category);
+      const season = seasonArg(args.season);
       const near = nearArg(args);
       const minRating = num(args.min_rating);
       const maxPrice = num(args.max_price);
@@ -173,6 +192,7 @@ const TOOLS: Record<string, Tool> = {
           WHERE true
             ${q ? sql`AND (p.name ILIKE ${like} OR p.address ILIKE ${like} OR EXISTS (SELECT 1 FROM reviews r WHERE r.place_id = p.id AND r.comment ILIKE ${like}))` : sql``}
             ${category ? sql`AND p.category = ${category}` : sql``}
+            ${season ? sql`AND p.season = ${season}` : sql``}
             ${maxPrice !== null ? sql`AND p.price <= ${maxPrice}` : sql``}
             ${args.visited === true ? sql`AND EXISTS (SELECT 1 FROM reviews r WHERE r.place_id = p.id AND r.user_id = ${me.id})` : sql``}
             ${args.visited === false ? sql`AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.place_id = p.id AND r.user_id = ${me.id})` : sql``}

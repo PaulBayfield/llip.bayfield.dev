@@ -16,6 +16,7 @@ import { MapView } from "./components/MapView";
 import { PlaceDetails, PlacePanel } from "./components/PlacePanel";
 import { PlacePopover } from "./components/PlacePopover";
 import { categoryLabel, isCategory } from "./components/categories";
+import { isSeason, seasonLabel } from "./components/seasons";
 import { Dropdown as Floating } from "./components/pickers";
 import { Plus } from "./components/icons";
 import { usePrefsSync } from "./lib/prefs";
@@ -74,6 +75,7 @@ const emptyDraft = (patch?: Partial<Draft>): Draft => ({
   url: "",
   price: null,
   restricted: false,
+  season: null,
   rating: 0,
   comment: "",
   save: false,
@@ -105,8 +107,9 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
 
   const r = router.route;
   const category = isCategory(router.query.category) ? router.query.category : null;
+  const season = isSeason(router.query.season) ? router.query.season : null;
   const list: ListFilter = (["mine", "unrated", "top"] as const).find((l) => l === router.query.filter) ?? "all";
-  const visible = useMemo(() => (placesReq.data ?? []).filter((p) => matches(p, me, category, list)), [placesReq.data, me, category, list]);
+  const visible = useMemo(() => (placesReq.data ?? []).filter((p) => matches(p, me, category, list, season)), [placesReq.data, me, category, list, season]);
 
   // Live updates: whatever anyone adds, edits or rates shows up on every open screen.
   const toast = useToast();
@@ -248,6 +251,7 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
     places: placesReq.data,
     visible,
     category,
+    season,
     list,
     reloadPlaces: () => {
       invalidate("/app/places");
@@ -330,7 +334,7 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const title = r.name === "saved" ? t("toDo") : category ? t(categoryLabel(category)) : list === "mine" ? t("myPlaces") : list === "unrated" ? t("toTry") : list === "top" ? t("topRated") : t("map");
+  const title = r.name === "saved" ? t("toDo") : category ? t(categoryLabel(category)) : season ? t(seasonLabel(season)) : list === "mine" ? t("myPlaces") : list === "unrated" ? t("toTry") : list === "top" ? t("topRated") : t("map");
 
   return (
     <AppContext.Provider value={value}>

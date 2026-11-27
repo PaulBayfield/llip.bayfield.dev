@@ -7,6 +7,7 @@ import { SAME_SPOT_M, distance, useApp, type Draft } from "../lib/app";
 import { invalidate, useApi } from "../lib/hooks";
 import { useSettings } from "../lib/settings";
 import { CATEGORIES, CATEGORY_COLORS, CategoryBadge, CategoryIcon, categoryLabel, categoryName } from "./categories";
+import { SEASONS, SEASON_COLORS, SeasonIcon, SeasonTag, seasonLabel } from "./seasons";
 import { Avatar, ConfirmDialog, Dropdown, Spinner, useToast } from "./common";
 import { Bookmark, ChevronLeft, Copy, ExternalLink, LinkIcon, Lock, MapPin, MoreHorizontal, Navigation, PanelRight, Pencil, Plus, PopOut, Search, Share, Trash, X } from "./icons";
 import { routePath } from "../lib/router";
@@ -53,7 +54,7 @@ type Sort = "recent" | "rating" | "name" | "distance";
 
 function PlaceList() {
   const { t, f } = useSettings();
-  const { me, visible, places, map, openPlace, startDraft, category, list } = useApp();
+  const { me, visible, places, map, openPlace, startDraft, category, season, list } = useApp();
   const [search, setSearch] = useState("");
   const [inView, setInView] = useState(true);
   const [sort, setSort] = useState<Sort>("recent");
@@ -79,7 +80,7 @@ function PlaceList() {
     return b.createdAt.localeCompare(a.createdAt);
   });
 
-  const title = category ? t(categoryLabel(category)) : list === "mine" ? t("myPlaces") : list === "unrated" ? t("toTry") : list === "top" ? t("topRated") : t("places");
+  const title = category ? t(categoryLabel(category)) : season ? t(seasonLabel(season)) : list === "mine" ? t("myPlaces") : list === "unrated" ? t("toTry") : list === "top" ? t("topRated") : t("places");
 
   return (
     <>
@@ -178,6 +179,11 @@ function PlaceList() {
                   {p.price !== null && (
                     <span>
                       · <PriceTag level={p.price} />
+                    </span>
+                  )}
+                  {p.season && (
+                    <span className="place-row-season" title={t(seasonLabel(p.season))} style={{ "--c": SEASON_COLORS[p.season] } as CSSProperties}>
+                      · <SeasonIcon season={p.season} size={11} />
                     </span>
                   )}
                   {p.address && <span className="place-row-address">· {p.address}</span>}
@@ -361,6 +367,7 @@ export function PlaceDetails({ id, variant }: { id: string; variant: "popover" |
           <div className="place-meta">
             <RatingSummary place={place} />
             {place.price !== null && <PriceTag level={place.price} />}
+            {place.season && <SeasonTag season={place.season} label={t(seasonLabel(place.season))} />}
           </div>
           {place.address && (
             <div className="place-line">
@@ -551,7 +558,7 @@ function PlaceForm({ draft }: { draft: Draft }) {
           if (clash) return;
           setBusy(true);
           setError(null);
-          const fields = { name: draft.name, category: draft.category, lat: draft.lat, lng: draft.lng, address: draft.address, url: draft.url, price: PRICED.has(draft.category) ? draft.price : null, restricted: draft.restricted };
+          const fields = { name: draft.name, category: draft.category, lat: draft.lat, lng: draft.lng, address: draft.address, url: draft.url, price: PRICED.has(draft.category) ? draft.price : null, restricted: draft.restricted, season: draft.season };
           try {
             const saved = editing
               ? await api<Place>(`/app/places/${draft.id}`, { method: "PATCH", body: fields })
@@ -637,6 +644,29 @@ function PlaceForm({ draft }: { draft: Draft }) {
               <PricePicker value={draft.price} onChange={(price) => set({ price })} />
             </div>
           )}
+          <div className="field">
+            {t("season")}
+            <span className="settings-hint">{t("seasonHint")}</span>
+            <div className="category-picker" role="radiogroup" aria-label={t("season")}>
+              <button type="button" role="radio" aria-checked={draft.season === null} className={`category-chip${draft.season === null ? " active" : ""}`} style={{ "--c": "var(--text-muted)" } as CSSProperties} onClick={() => set({ season: null })}>
+                {t("allYear")}
+              </button>
+              {SEASONS.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  role="radio"
+                  aria-checked={draft.season === s}
+                  className={`category-chip${draft.season === s ? " active" : ""}`}
+                  style={{ "--c": SEASON_COLORS[s] } as CSSProperties}
+                  onClick={() => set({ season: s })}
+                >
+                  <SeasonIcon season={s} size={14} />
+                  {t(seasonLabel(s))}
+                </button>
+              ))}
+            </div>
+          </div>
           <label className="field">
             {t("address")}
             <input className="text-field" value={draft.address} maxLength={300} onChange={(e) => set({ address: e.target.value })} />

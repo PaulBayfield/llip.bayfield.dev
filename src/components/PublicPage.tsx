@@ -14,6 +14,7 @@ import { RatingSummary, RestrictedNotice, prettyUrl } from "./PlacePanel";
 import { PriceTag } from "./Price";
 import { Stars } from "./Stars";
 import { CategoryBadge, categoryLabel, categoryName } from "./categories";
+import { SeasonTag, seasonLabel } from "./seasons";
 import { CopyButton } from "./common";
 import { ExternalLink, Info, LinkIcon, Lock, MapPin, Navigation, PanelLeft, PanelRight, Shield, Sparkles, X } from "./icons";
 import { PublicPlaceList, PublicSearch, PublicSidebar, publicListLabel, publicMatches, type PublicList } from "./PublicNav";
@@ -325,6 +326,7 @@ function PublicPlaceDetails({ place, map, onClose }: { place: PublicPlace; map: 
           <div className="place-meta">
             <RatingSummary place={{ rating: place.rating, reviewCount: place.ratings.length }} />
             {place.price !== null && <PriceTag level={place.price} />}
+            {place.season && <SeasonTag season={place.season} label={t(seasonLabel(place.season))} />}
           </div>
           {place.address && (
             <div className="place-line">

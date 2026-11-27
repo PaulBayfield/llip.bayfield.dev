@@ -1,7 +1,7 @@
 // What every part of the signed-in app can reach: the user, the places, navigation, the map.
 
 import { createContext, useContext } from "react";
-import type { Category, Me, Place, ServerInfo } from "./api";
+import type { Category, Me, Place, Season, ServerInfo } from "./api";
 import type { Route } from "./router";
 
 export type SettingsPage = "profile" | "preferences" | "security" | "assistant" | "data" | "shortcuts" | "users" | "public" | "about";
@@ -22,6 +22,8 @@ export interface Draft {
   price: number | null;
   /** Private: only open on heritage days, private visits or events. */
   restricted: boolean;
+  /** Only worth it at that time of year; null all year round. */
+  season: Season | null;
   rating: number;
   comment: string;
   /** New places only: put it on my to-do list (not been yet). */
@@ -55,6 +57,8 @@ export interface AppContextValue {
   /** The places the sidebar's filters leave. */
   visible: Place[];
   category: Category | null;
+  /** The sidebar's season filter (?season=christmas). */
+  season: Season | null;
   list: ListFilter;
   reloadPlaces: () => void;
   openPlace: (id: string | null) => void;
@@ -84,8 +88,9 @@ export function useApp(): AppContextValue {
 }
 
 /** Whether `p` passes the sidebar's filters. */
-export function matches(p: Place, me: Me, category: Category | null, list: ListFilter): boolean {
+export function matches(p: Place, me: Me, category: Category | null, list: ListFilter, season: Season | null = null): boolean {
   if (category && p.category !== category) return false;
+  if (season && p.season !== season) return false;
   if (list === "mine") return p.createdBy === me.id;
   if (list === "unrated") return p.myRating === null;
   if (list === "top") return (p.rating ?? 0) >= 4;

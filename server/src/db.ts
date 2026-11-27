@@ -19,6 +19,10 @@ export type Sql = typeof sql;
 export const CATEGORIES = ["restaurant", "bakery", "cafe", "bar", "sight", "monument", "museum", "cinema", "activity", "nature", "shop", "hotel", "other"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
+/** Places only worth going to at one time of year (Christmas markets, ice rinks, beaches…). Null: all year round. */
+export const SEASONS = ["christmas", "winter", "spring", "summer", "autumn"] as const;
+export type Season = (typeof SEASONS)[number];
+
 const MIGRATIONS: string[] = [
   /* 1: initial schema */ `
   CREATE TABLE users (
@@ -118,6 +122,9 @@ const MIGRATIONS: string[] = [
   `,
   /* 7: private places, only open on heritage days (Journées du patrimoine), private visits or events */ `
   ALTER TABLE places ADD COLUMN restricted boolean NOT NULL DEFAULT false;
+  `,
+  /* 8: seasonal places (Christmas markets, ice rinks, summer beaches…); null for all year round */ `
+  ALTER TABLE places ADD COLUMN season text CHECK (season IN ('christmas', 'winter', 'spring', 'summer', 'autumn'));
   `,
 ];
 

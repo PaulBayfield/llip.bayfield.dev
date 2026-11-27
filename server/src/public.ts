@@ -27,7 +27,7 @@ publicRoutes.get("/places", async (c) => {
   c.header("Cache-Control", "no-store");
   return c.json(
     await sql`
-      SELECT p.id::text AS id, p.name, p.category, p.lat, p.lng, p.address, p.url, p.price, p.restricted,
+      SELECT p.id::text AS id, p.name, p.category, p.lat, p.lng, p.address, p.url, p.price, p.restricted, p.season,
         (SELECT round(avg(r.rating)::numeric, 2)::float FROM reviews r WHERE r.place_id = p.id) AS rating,
         (SELECT coalesce(array_agg(r.rating ORDER BY r.rating DESC), '{}') FROM reviews r WHERE r.place_id = p.id) AS ratings
       FROM places p ORDER BY p.created_at DESC`,

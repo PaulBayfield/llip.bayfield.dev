@@ -35,6 +35,10 @@ export function query(params: Record<string, string | number | undefined>): stri
 export const CATEGORIES = ["restaurant", "bakery", "cafe", "bar", "sight", "monument", "museum", "cinema", "activity", "nature", "shop", "hotel", "other"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
+/** Places only worth going to at one time of year. Same list in server/src/db.ts. */
+export const SEASONS = ["christmas", "winter", "spring", "summer", "autumn"] as const;
+export type Season = (typeof SEASONS)[number];
+
 /** Viewers only look, collaborators add places and review them, admins also manage users. */
 export const ROLES = ["viewer", "collaborator", "admin"] as const;
 export type Role = (typeof ROLES)[number];
@@ -65,6 +69,8 @@ export interface Place {
   price: number | null;
   /** Private: only open on heritage days, private visits or events. */
   restricted: boolean;
+  /** Only worth it at that time of year (Christmas markets, ice rinks…); null all year round. */
+  season: Season | null;
   /** Null once its author deleted their account. */
   createdBy: string | null;
   createdByName: string | null;
@@ -92,6 +98,7 @@ export interface PublicPlace {
   price: number | null;
   /** Private: only open on heritage days, private visits or events. */
   restricted: boolean;
+  season: Season | null;
   rating: number | null;
   /** Everyone's ratings, highest first (the order says nothing about who gave them). */
   ratings: number[];

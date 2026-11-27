@@ -251,6 +251,27 @@
 .place-meta .price-tag {
   font-size: 13px;
 }
+/* A seasonal place (Christmas, summer…): its season in a tinted pill. */
+.season-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--c);
+  background: color-mix(in srgb, var(--c) 14%, transparent);
+}
+.place-row-season {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.place-row-season svg {
+  color: var(--c);
+}
 .price-picker,
 .price-filter {
   display: flex;

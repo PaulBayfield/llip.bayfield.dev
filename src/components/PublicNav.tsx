@@ -8,6 +8,7 @@ import { distance, type MapApi } from "../lib/app";
 import type { StringKey } from "../lib/i18n";
 import { useSettings } from "../lib/settings";
 import { CATEGORIES, CATEGORY_COLORS, CategoryBadge, CategoryIcon, categoryLabel, categoryName } from "./categories";
+import { SEASON_COLORS, SeasonIcon, seasonLabel } from "./seasons";
 import { MapIcon, MapPin, PanelLeft, Search, Star, Lock, X } from "./icons";
 import { inBounds } from "./PlacePanel";
 import { PRICES, PriceTag, priceLabel, priceSymbol } from "./Price";
@@ -209,6 +210,11 @@ export function PublicPlaceList({ places, loading, title, map, onOpen, onClose }
                   {p.price !== null && (
                     <span>
                       · <PriceTag level={p.price} />
+                    </span>
+                  )}
+                  {p.season && (
+                    <span className="place-row-season" title={t(seasonLabel(p.season))} style={{ "--c": SEASON_COLORS[p.season] } as CSSProperties}>
+                      · <SeasonIcon season={p.season} size={11} />
                     </span>
                   )}
                   {p.address && <span className="place-row-address">· {p.address}</span>}

@@ -2,7 +2,7 @@
 
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import { sql, CATEGORIES, type Category, type Sql } from "./db.ts";
+import { sql, CATEGORIES, SEASONS, type Category, type Season, type Sql } from "./db.ts";
 import { APP_VERSION, UPDATE_CHECK, oidc } from "./config.ts";
 import { requireAdmin, requireCollaborator, requireUser, signOutEverywhere, type AppEnv } from "./auth.ts";
 import { randomToken, sha256 } from "./crypto.ts";
@@ -23,7 +23,7 @@ api.use("*", requireUser);
 
 /** Every place with its average rating, review count and the user's own rating. */
 const PLACE_COLUMNS = (userId: string) => sql`
-  p.id::text AS id, p.name, p.category, p.lat, p.lng, p.address, p.url, p.price, p.restricted,
+  p.id::text AS id, p.name, p.category, p.lat, p.lng, p.address, p.url, p.price, p.restricted, p.season,
   p.created_by, coalesce(nullif(u.name, ''), u.id) AS created_by_name, p.created_at, p.updated_at,
   (SELECT round(avg(r.rating)::numeric, 2)::float FROM reviews r WHERE r.place_id = p.id) AS rating,
   (SELECT count(*)::int FROM reviews r WHERE r.place_id = p.id) AS review_count,
@@ -82,6 +82,11 @@ function parsePlace(b: Record<string, unknown>, partial: boolean) {
   }
   // Private: only open on heritage days, private visits or events.
   if (b.restricted !== undefined) out.restricted = b.restricted === true;
+  // Seasonal: only worth it at Christmas, in summer…; null for all year round.
+  if (b.season !== undefined) {
+    if (b.season !== null && b.season !== "" && !SEASONS.includes(b.season as Season)) throw bad(`The season is one of ${SEASONS.join(", ")}`);
+    out.season = b.season || null;
+  }
   if (b.url !== undefined) {
     const url = str(b.url, 500);
     if (url && !/^https?:\/\/\S+$/i.test(url)) throw bad("The link should start with http:// or https://");
@@ -343,7 +348,7 @@ api.delete("/tokens/:id", async (c) => {
 /** Every place and review, as GeoJSON (Settings → Data). */
 api.get("/export", async (c) => {
   const places = await sql<Record<string, unknown>[]>`
-    SELECT p.id::text AS id, p.name, p.category, p.lat, p.lng, p.address, p.url, p.price, p.restricted, p.created_by, p.created_at,
+    SELECT p.id::text AS id, p.name, p.category, p.lat, p.lng, p.address, p.url, p.price, p.restricted, p.season, p.created_by, p.created_at,
            coalesce(json_agg(json_build_object('user', r.user_id, 'rating', r.rating, 'comment', r.comment, 'updatedAt', r.updated_at))
                     FILTER (WHERE r.user_id IS NOT NULL), '[]') AS reviews
     FROM places p LEFT JOIN reviews r ON r.place_id = p.id

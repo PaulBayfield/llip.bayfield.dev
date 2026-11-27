@@ -8,7 +8,7 @@ import { Hono } from "hono";
 import { sql, CATEGORIES } from "./db.ts";
 import { PUBLIC_URL } from "./config.ts";
 import { HttpError, rateLimit } from "./http.ts";
-import { NEAR_ARGS, PLACE_ID_ARG, ToolError, categoryArg, distanceKm, limit, nearArg, num, respond, schema, text, type McpServer } from "./mcp.ts";
+import { NEAR_ARGS, PLACE_ID_ARG, SEASON_ARG, SEASON_HINT, ToolError, categoryArg, distanceKm, limit, nearArg, num, respond, schema, seasonArg, text, type McpServer } from "./mcp.ts";
 import { publicPageEnabled } from "./public.ts";
 
 const KEY = "public_mcp";
@@ -33,6 +33,7 @@ const columns = (near: { lat: number; lng: number } | null) => sql`
   p.id::text AS id, p.name, p.category, p.address, p.lat, p.lng, p.price, p.url,
   -- Private: only open on heritage days (Journées du patrimoine), private visits or events.
   p.restricted,
+  p.season,
   ${PUBLIC_URL} || '/public/p/' || p.id AS link,
   (SELECT round(avg(r.rating)::numeric, 2)::float FROM reviews r WHERE r.place_id = p.id) AS rating,
   (SELECT count(*)::int FROM reviews r WHERE r.place_id = p.id) AS rating_count
@@ -41,12 +42,14 @@ const columns = (near: { lat: number; lng: number } | null) => sql`
 const tools: McpServer<null>["tools"] = {
   search_places: {
     description:
-      "Search the map's places by name or address, and filter by category, average rating, price and distance. " +
+      "Search the map's places by name or address, and filter by category, season, average rating, price and distance. " +
       `Categories: ${CATEGORIES.join(", ")}. Prices go from 1 (€) to 4 (€€€€). ` +
-      "`restricted: true` marks a private place, only open on heritage days (Journées du patrimoine), private visits or events.",
+      "`restricted: true` marks a private place, only open on heritage days (Journées du patrimoine), private visits or events. " +
+      SEASON_HINT,
     inputSchema: schema({
       query: { type: "string", description: "Words to look for in the name or address" },
       category: { type: "string", enum: [...CATEGORIES] },
+      season: SEASON_ARG,
       min_rating: { type: "number", description: "Lowest average rating, out of 5" },
       max_price: { type: "integer", minimum: 1, maximum: 4 },
       ...NEAR_ARGS,
@@ -56,6 +59,7 @@ const tools: McpServer<null>["tools"] = {
     run: async (args) => {
       const q = text(args.query, 100);
       const category = categoryArg(args.category);
+      const season = seasonArg(args.season);
       const near = nearArg(args);
       const minRating = num(args.min_rating);
       const maxPrice = num(args.max_price);
@@ -66,6 +70,7 @@ const tools: McpServer<null>["tools"] = {
           WHERE true
             ${q ? sql`AND (p.name ILIKE ${like} OR p.address ILIKE ${like})` : sql``}
             ${category ? sql`AND p.category = ${category}` : sql``}
+            ${season ? sql`AND p.season = ${season}` : sql``}
             ${maxPrice !== null ? sql`AND p.price <= ${maxPrice}` : sql``}
             ${args.include_private === false ? sql`AND NOT p.restricted` : sql``}
         ) found

@@ -2,6 +2,7 @@ import { useRef, type CSSProperties, type ReactNode } from "react";
 import { useApp, matches, type ListFilter } from "../lib/app";
 import { useSettings } from "../lib/settings";
 import { CATEGORIES, CATEGORY_COLORS, CategoryIcon, categoryLabel } from "./categories";
+import { SEASONS, SEASON_COLORS, SeasonIcon, seasonLabel } from "./seasons";
 import { Bookmark, MapIcon, PanelLeft, Search, Smile, Star, UserIcon } from "./icons";
 
 const MIN_W = 200;
@@ -11,7 +12,7 @@ const DEFAULT_W = 248;
 /** Same layout as Calendar's and Notes' sidebars: toggle and search on top, then the lists. */
 export function Sidebar() {
   const { t, f, settings } = useSettings();
-  const { me, places, category, list, query, navigate, toggleSidebar, openSearch, openPlace, route, map } = useApp();
+  const { me, places, category, season, list, query, navigate, toggleSidebar, openSearch, openPlace, route, map } = useApp();
   const onMap = route.name === "map";
   /** Filters apply to the map: they bring you back to it from the to-do page. */
   const filter = (patch: Record<string, string | undefined>) => {
@@ -52,8 +53,8 @@ export function Sidebar() {
         {lists.map((l) => (
           <button
             key={l.id}
-            className={`sidebar-row${onMap && list === l.id && !category ? " active" : ""}`}
-            onClick={() => filter({ filter: l.id === "all" ? undefined : l.id, category: undefined })}
+            className={`sidebar-row${onMap && list === l.id && !category && !season ? " active" : ""}`}
+            onClick={() => filter({ filter: l.id === "all" ? undefined : l.id, category: undefined, season: undefined })}
           >
             {l.icon}
             <span className="row-label">{l.label}</span>
@@ -67,7 +68,7 @@ export function Sidebar() {
         <div className="sidebar-group">
           <div className="sidebar-group-title">{t("categories")}</div>
           {CATEGORIES.map((c) => {
-            const n = all.filter((p) => matches(p, me, c, list)).length;
+            const n = all.filter((p) => matches(p, me, c, list, season)).length;
             return (
               <button
                 key={c}
@@ -79,6 +80,27 @@ export function Sidebar() {
                   <CategoryIcon category={c} />
                 </span>
                 <span className="row-label">{t(categoryLabel(c))}</span>
+                <span className="row-meta">{n ? f.number(n) : ""}</span>
+              </button>
+            );
+          })}
+        </div>
+        {/* Places only worth going to at one time of year: Christmas markets, ice rinks, beaches… */}
+        <div className="sidebar-group">
+          <div className="sidebar-group-title">{t("seasons")}</div>
+          {SEASONS.map((s) => {
+            const n = all.filter((p) => matches(p, me, category, list, s)).length;
+            return (
+              <button
+                key={s}
+                className={`sidebar-row${onMap && season === s ? " active" : ""}${n === 0 ? " empty" : ""}`}
+                onClick={() => filter({ season: onMap && season === s ? undefined : s })}
+                style={{ "--c": SEASON_COLORS[s] } as CSSProperties}
+              >
+                <span className="category-icon-tinted">
+                  <SeasonIcon season={s} />
+                </span>
+                <span className="row-label">{t(seasonLabel(s))}</span>
                 <span className="row-meta">{n ? f.number(n) : ""}</span>
               </button>
             );
