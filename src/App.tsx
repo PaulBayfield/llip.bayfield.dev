@@ -112,13 +112,15 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
   const [transitStack, setTransitStack] = useState<TransitView[]>([]);
   const [transitFocus, setTransitFocus] = useState<TransitFocus | null>(null);
   const openTransit = useCallback((view: TransitView) => {
+    // Opening a stop or a line (from a place's details, say) turns the layer on: it's what the window is about.
+    if (!settings.transit) update({ transit: true });
     setTransitStack((s) => {
       const top = s[s.length - 1];
       if (top && JSON.stringify(top) === JSON.stringify(view)) return s;
       // A short trail is enough to go back.
       return [...s.slice(-9), view];
     });
-  }, []);
+  }, [settings.transit, update]);
   const closeTransit = useCallback(() => {
     setTransitStack([]);
     setTransitFocus(null);
