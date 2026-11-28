@@ -105,7 +105,10 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
   const server = useApi<ServerInfo>("/app/server").data;
   const placesReq = useApi<Place[]>("/app/places", true);
   // Public transport: the layer (when on), and the window's lines and stations, back to front.
-  const transitData = useApi<TransitMap>(server?.transit && settings.transit ? "/app/transit/map" : null).data ?? null;
+  // useApi keeps its last data when its path goes null: turning the layer off must drop it here.
+  const transitOn = !!server?.transit && settings.transit;
+  const transitMap = useApi<TransitMap>(transitOn ? "/app/transit/map" : null).data;
+  const transitData = transitOn ? (transitMap ?? null) : null;
   const [transitStack, setTransitStack] = useState<TransitView[]>([]);
   const [transitFocus, setTransitFocus] = useState<TransitFocus | null>(null);
   const openTransit = useCallback((view: TransitView) => {

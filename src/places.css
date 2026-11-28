@@ -1596,3 +1596,26 @@ button.line-badge:hover {
     max-height: 55%;
   }
 }
+
+/* "Public transport nearby", folded while the layer is off. */
+.transit-nearby-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  margin: 0 0 0 -2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.transit-nearby-toggle:hover {
+  color: var(--text);
+}
+.transit-nearby-count {
+  margin-left: auto;
+  font-weight: 400;
+  color: var(--text-faint);
+}

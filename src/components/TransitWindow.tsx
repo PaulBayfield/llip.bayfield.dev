@@ -8,7 +8,7 @@ import { useApp } from "../lib/app";
 import { useApi } from "../lib/hooks";
 import { useSettings } from "../lib/settings";
 import type { StringKey } from "../lib/i18n";
-import { ChevronLeft, MapPin, X } from "./icons";
+import { ChevronDown, ChevronLeft, ChevronRight, MapPin, X } from "./icons";
 import { Spinner } from "./common";
 import type { TransitFocus } from "./MapView";
 
@@ -246,15 +246,26 @@ function StationView({ network, station, onOpen, onFocus }: { network: string; s
   );
 }
 
-/** In a place's details: the stations within 500 m and their lines; one opens the transport window. */
+/**
+ * In a place's details: the stations within 500 m and their lines; one opens the transport window.
+ * Folded while the transport layer is off (its title and the number of stops stay), open while it's on.
+ */
 export function NearbyTransit({ lat, lng }: { lat: number; lng: number }) {
-  const { t, f } = useSettings();
+  const { t, f, settings } = useSettings();
   const { server, openTransit } = useApp();
   const near = useApi<NearStation[]>(server?.transit ? `/app/transit/near?lat=${lat.toFixed(5)}&lng=${lng.toFixed(5)}` : null).data;
+  const [open, setOpen] = useState(settings.transit);
+  // Turning the layer on or off opens or folds it.
+  useEffect(() => setOpen(settings.transit), [settings.transit]);
   if (!near || near.length === 0) return null;
   return (
     <section className="panel-section">
-      <div className="panel-subtitle">{t("transitNearby")}</div>
+      <button className="panel-subtitle transit-nearby-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        {t("transitNearby")}
+        {!open && <span className="transit-nearby-count">{t("transitStopsCount", { n: Math.min(near.length, 4) })}</span>}
+      </button>
+      {open && (
       <ul className="transit-nearby">
         {near.slice(0, 4).map((s) => (
           <li key={`${s.networkId}/${s.id}`}>
@@ -271,6 +282,7 @@ export function NearbyTransit({ lat, lng }: { lat: number; lng: number }) {
           </li>
         ))}
       </ul>
+      )}
     </section>
   );
 }
