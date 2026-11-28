@@ -150,6 +150,107 @@ const MIGRATIONS: string[] = [
 
   CREATE INDEX reviews_updated ON reviews(updated_at DESC);
   `,
+  /* 11: public transport (see transit/). Networks come from transport.data.gouv.fr (GTFS); admins pick them.
+     Timetables are stored compactly: a trip is a start time on a timing profile (offsets from the first stop)
+     of a pattern (a route's ordered stops), so the thousands of trips sharing one profile store it once. */ `
+  CREATE TABLE transit_networks (
+    -- The dataset's id on transport.data.gouv.fr.
+    id text PRIMARY KEY,
+    title text NOT NULL,
+    -- The GTFS download, refreshed from the catalogue at each import.
+    url text NOT NULL,
+    timezone text NOT NULL DEFAULT 'Europe/Paris',
+    -- pending (never imported), importing, ready, failed (the last import; data from an earlier one stays).
+    status text NOT NULL DEFAULT 'pending',
+    error text NOT NULL DEFAULT '',
+    etag text NOT NULL DEFAULT '',
+    stats jsonb NOT NULL DEFAULT '{}',
+    added_at timestamptz NOT NULL DEFAULT now(),
+    importing_since timestamptz,
+    checked_at timestamptz,
+    imported_at timestamptz
+  );
+
+  CREATE TABLE transit_routes (
+    network_id text NOT NULL REFERENCES transit_networks(id) ON DELETE CASCADE,
+    id text NOT NULL,
+    short_name text NOT NULL DEFAULT '',
+    long_name text NOT NULL DEFAULT '',
+    -- GTFS route_type: 0 tram, 1 metro, 2 rail, 3 bus, 4 ferry, 5 cable tram, 6 aerial lift, 7 funicular, 11 trolleybus, 12 monorail.
+    type smallint NOT NULL DEFAULT 3,
+    color text NOT NULL DEFAULT '',
+    text_color text NOT NULL DEFAULT '',
+    sort integer NOT NULL DEFAULT 0,
+    PRIMARY KEY (network_id, id)
+  );
+
+  -- Stations and the stops (platforms) in them; a stop without a station is its own (station_id = id).
+  CREATE TABLE transit_stops (
+    network_id text NOT NULL REFERENCES transit_networks(id) ON DELETE CASCADE,
+    id text NOT NULL,
+    name text NOT NULL DEFAULT '',
+    lat double precision NOT NULL,
+    lng double precision NOT NULL,
+    station_id text NOT NULL,
+    PRIMARY KEY (network_id, id)
+  );
+  CREATE INDEX transit_stops_station ON transit_stops(network_id, station_id);
+  CREATE INDEX transit_stops_lat ON transit_stops(lat);
+
+  -- A route's ordered stops in one direction, its headsign and its drawn shape ([[lng, lat], …]).
+  CREATE TABLE transit_patterns (
+    network_id text NOT NULL REFERENCES transit_networks(id) ON DELETE CASCADE,
+    id integer NOT NULL,
+    route_id text NOT NULL,
+    direction smallint NOT NULL DEFAULT 0,
+    headsign text NOT NULL DEFAULT '',
+    stops text[] NOT NULL,
+    shape jsonb NOT NULL DEFAULT '[]',
+    trips integer NOT NULL DEFAULT 0,
+    PRIMARY KEY (network_id, id)
+  );
+  CREATE INDEX transit_patterns_stops ON transit_patterns USING gin (stops);
+
+  -- Departure times at each stop of a pattern, in seconds after its first stop.
+  CREATE TABLE transit_profiles (
+    network_id text NOT NULL REFERENCES transit_networks(id) ON DELETE CASCADE,
+    id integer NOT NULL,
+    pattern_id integer NOT NULL,
+    offsets integer[] NOT NULL,
+    PRIMARY KEY (network_id, id)
+  );
+  CREATE INDEX transit_profiles_pattern ON transit_profiles(network_id, pattern_id);
+
+  -- start: seconds after midnight of the service day (past 86400 for trips after midnight).
+  CREATE TABLE transit_trips (
+    network_id text NOT NULL REFERENCES transit_networks(id) ON DELETE CASCADE,
+    profile_id integer NOT NULL,
+    service_id text NOT NULL,
+    start integer NOT NULL
+  );
+  CREATE INDEX transit_trips_profile ON transit_trips(network_id, profile_id, start);
+
+  -- days: Monday = 1, Tuesday = 2, … Sunday = 64.
+  CREATE TABLE transit_calendar (
+    network_id text NOT NULL REFERENCES transit_networks(id) ON DELETE CASCADE,
+    service_id text NOT NULL,
+    days smallint NOT NULL,
+    start_date date NOT NULL,
+    end_date date NOT NULL,
+    PRIMARY KEY (network_id, service_id)
+  );
+  CREATE TABLE transit_calendar_dates (
+    network_id text NOT NULL REFERENCES transit_networks(id) ON DELETE CASCADE,
+    service_id text NOT NULL,
+    date date NOT NULL,
+    added boolean NOT NULL,
+    PRIMARY KEY (network_id, date, service_id)
+  );
+
+  -- Reims (Grand Reims Mobilités) to start with.
+  INSERT INTO transit_networks (id, title, url) VALUES
+    ('63b4c3d200fbf8e5ed9dde9a', 'Réseau urbain Grand Reims Mobilités', 'https://transport.data.gouv.fr/resources/80594/download');
+  `,
 ];
 
 export async function migrate() {

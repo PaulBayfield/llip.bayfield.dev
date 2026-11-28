@@ -1,5 +1,7 @@
 // Talking to the Llip server (same origin; Vite proxies /api in development).
 
+import type { FeatureCollection } from "geojson";
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -183,6 +185,99 @@ export interface ServerInfo {
   publicPage: boolean;
   /** The admin's switch for the public assistant (it only answers while the public page is on). */
   publicMcp: boolean;
+  /** At least one public transport network is imported: the map can show lines and stops. */
+  transit: boolean;
+}
+
+// --- Public transport (GTFS from transport.data.gouv.fr) ---
+
+/** A line. `type` is GTFS's route_type: 0 tram, 1 metro, 2 rail, 3 bus, 4 ferry, 6 aerial lift, 7 funicular, 11 trolleybus. */
+export interface TransitRoute {
+  networkId: string;
+  id: string;
+  shortName: string;
+  longName: string;
+  type: number;
+  /** "E0001B", or "" when the feed has none. */
+  color: string;
+  textColor: string;
+}
+
+/** GET /app/transit/map: every line and station of the imported networks, for the map layer. */
+export interface TransitMap {
+  lines: FeatureCollection;
+  stations: FeatureCollection;
+}
+
+/** A stop along a line, by station. */
+export interface TransitLineStop {
+  station: string;
+  name: string;
+  lat: number;
+  lng: number;
+}
+
+/** GET /app/transit/lines/:network/:route. */
+export interface TransitLine extends TransitRoute {
+  networkTitle: string;
+  directions: {
+    direction: number;
+    headsign: string;
+    stops: TransitLineStop[];
+    shape: [number, number][];
+    trips: number;
+    /** Where some of its trips end instead. */
+    otherHeadsigns: string[];
+  }[];
+}
+
+/** GET /app/transit/stations/:network/:station: its lines and next departures (published timetables, not live). */
+export interface TransitStation {
+  network: { id: string; title: string; timezone: string };
+  station: { id: string; name: string; lat: number; lng: number };
+  lines: TransitRoute[];
+  /** Seconds after the network's local midnight, when the server answered. */
+  now: number;
+  /** The next few of each line and direction, soonest first; `time` in seconds after local midnight. */
+  departures: { routeId: string; headsign: string; time: number }[];
+}
+
+/** GET /app/transit/near: stations within 500 m. */
+export interface NearStation {
+  networkId: string;
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  /** Metres. */
+  distance: number;
+  lines: TransitRoute[];
+}
+
+/** What a transport window shows. */
+export type TransitView = { kind: "line"; network: string; route: string } | { kind: "station"; network: string; station: string };
+
+/** GET /app/admin/transit: a network on this server and its last import. */
+export interface TransitNetwork {
+  id: string;
+  title: string;
+  url: string;
+  timezone: string;
+  status: "pending" | "importing" | "ready" | "failed";
+  error: string;
+  stats: { routes?: number; stations?: number; trips?: number; from?: string | null; to?: string | null; bytes?: number; seconds?: number };
+  addedAt: string;
+  checkedAt: string | null;
+  importedAt: string | null;
+}
+
+/** GET /app/admin/transit/catalogue: a network on transport.data.gouv.fr. */
+export interface TransitCatalogueEntry {
+  id: string;
+  title: string;
+  area: string;
+  url: string;
+  page: string;
 }
 
 export interface Session {
@@ -266,6 +361,8 @@ export const AUDIT_ACTIONS = [
   "place.delete",
   "setting.public_page",
   "setting.public_mcp",
+  "transit.add",
+  "transit.remove",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -276,7 +373,7 @@ export interface AuditEntry {
   actorId: string;
   actorName: string;
   action: AuditAction;
-  targetType: "user" | "review" | "place" | "setting";
+  targetType: "user" | "review" | "place" | "setting" | "transit";
   targetId: string;
   targetLabel: string;
   details: {

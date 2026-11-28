@@ -22,11 +22,13 @@ export const AUDIT_ACTIONS = [
   "place.delete",
   "setting.public_page",
   "setting.public_mcp",
+  "transit.add",
+  "transit.remove",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 export interface AuditTarget {
-  type: "user" | "review" | "place" | "setting";
+  type: "user" | "review" | "place" | "setting" | "transit";
   id: string;
   /** What to call it in the log: a name, "Septime", "Camille on Septime". */
   label: string;

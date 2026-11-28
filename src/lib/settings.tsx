@@ -21,6 +21,8 @@ export interface Settings {
   placeDetails: "popover" | "panel";
   /** Globe projection when zoomed out (as on maps.bayfield.dev), or a flat map. */
   globe: boolean;
+  /** The public transport layer: lines and stops (Layers button). */
+  transit: boolean;
 }
 
 const STORAGE_KEY = "llip.settings";
@@ -37,6 +39,7 @@ const DEFAULTS: Settings = {
   panel: true,
   placeDetails: "popover",
   globe: true,
+  transit: false,
 };
 
 function load(): Settings {

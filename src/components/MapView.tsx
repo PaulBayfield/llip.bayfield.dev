@@ -1,5 +1,6 @@
 // The world map (MapLibre GL, CARTO base maps, globe projection as on maps.bayfield.dev).
 // Places are one clustered GeoJSON source: a coloured disc per place with its category icon.
+// Public transport, when on, is drawn underneath: lines in their colours, stations from zoom 13.
 
 import { useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
@@ -7,7 +8,7 @@ import type { GeoJSONSource, MapMouseEvent, StyleSpecification } from "maplibre-
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import type { FeatureCollection, Point } from "geojson";
-import type { Category, Place } from "../lib/api";
+import type { Category, Place, TransitMap, TransitView } from "../lib/api";
 import type { MapApi } from "../lib/app";
 import { useSettings } from "../lib/settings";
 import { CATEGORIES, CATEGORY_COLORS, categoryImage } from "./categories";
@@ -111,9 +112,53 @@ interface Props {
   onReady: (api: MapApi) => void;
   /** Popup mode: a click on the empty map closes the place, as a click outside Calendar's popup does. */
   closeOnEmptyClick?: boolean;
+  /** Public transport (signed-in app only). */
+  transit?: MapTransit;
 }
 
-export function MapView({ places, selected, onSelect, draft, onDraftMove, onContextMenu, onReady, closeOnEmptyClick }: Props) {
+/** The line (or station) a transport window shows, drawn over everything else. */
+export interface TransitFocus {
+  color: string;
+  shapes: [number, number][][];
+  stops: { network: string; station: string; name: string; lat: number; lng: number }[];
+  /** The station the window is about, ringed. */
+  station?: { lat: number; lng: number };
+}
+
+export interface MapTransit {
+  /** The layer's lines and stations; null while it's off (or loading). */
+  data: TransitMap | null;
+  focus: TransitFocus | null;
+  onSelect: (view: TransitView) => void;
+  /** Whether there is a network at all: the Layers menu offers the layer only then. */
+  available: boolean;
+  on: boolean;
+  onToggle: (on: boolean) => void;
+}
+
+const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
+
+function focusLines(f: TransitFocus | null): FeatureCollection {
+  if (!f) return EMPTY;
+  return { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "MultiLineString", coordinates: f.shapes }, properties: { color: f.color } }] };
+}
+
+function focusStops(f: TransitFocus | null): FeatureCollection {
+  if (!f) return EMPTY;
+  return {
+    type: "FeatureCollection",
+    features: f.stops.map((s) => ({ type: "Feature", geometry: { type: "Point", coordinates: [s.lng, s.lat] }, properties: { network: s.network, station: s.station, name: s.name, color: f.color } })),
+  };
+}
+
+function focusStation(f: TransitFocus | null): FeatureCollection {
+  if (!f?.station) return EMPTY;
+  return { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Point", coordinates: [f.station.lng, f.station.lat] }, properties: { color: f.color } }] };
+}
+
+const TRANSIT_CLICKABLE = { stations: ["transit-focus-stops", "transit-stations"], lines: ["transit-focus-lines", "transit-lines"] };
+
+export function MapView({ places, selected, onSelect, draft, onDraftMove, onContextMenu, onReady, closeOnEmptyClick, transit }: Props) {
   const { dark, settings, t } = useSettings();
   const toast = useToast();
   const container = useRef<HTMLDivElement>(null);
@@ -124,8 +169,8 @@ export function MapView({ places, selected, onSelect, draft, onDraftMove, onCont
   // Imagery is dark whatever the theme, so the places are drawn as on the dark map.
   const darkLook = dark || layer === "satellite";
   // The handlers below are attached once; they read the latest props through this.
-  const latest = useRef({ places, selected, onSelect, draft, onDraftMove, onContextMenu, closeOnEmptyClick, globe: settings.globe, dark: darkLook });
-  latest.current = { places, selected, onSelect, draft, onDraftMove, onContextMenu, closeOnEmptyClick, globe: settings.globe, dark: darkLook };
+  const latest = useRef({ places, selected, onSelect, draft, onDraftMove, onContextMenu, closeOnEmptyClick, globe: settings.globe, dark: darkLook, transit });
+  latest.current = { places, selected, onSelect, draft, onDraftMove, onContextMenu, closeOnEmptyClick, globe: settings.globe, dark: darkLook, transit };
 
   // --- Create the map once ---
   useEffect(() => {
@@ -178,14 +223,28 @@ export function MapView({ places, selected, onSelect, draft, onDraftMove, onCont
         return;
       }
       const place = hits.find((h) => h.layer.id === "places");
-      if (place) onSelect(String(place.properties.id));
-      else if (latest.current.closeOnEmptyClick && hits.length === 0 && latest.current.selected) onSelect(null);
+      if (place) return onSelect(String(place.properties.id));
+      // Then a station, then a line: a few pixels around the click, lines being thin.
+      const tr = latest.current.transit;
+      if (tr && hits.length === 0) {
+        const pad = 6;
+        const box: [[number, number], [number, number]] = [
+          [e.point.x - pad, e.point.y - pad],
+          [e.point.x + pad, e.point.y + pad],
+        ];
+        const layers = (ids: string[]) => ids.filter((id) => m.getLayer(id));
+        const station = m.queryRenderedFeatures(box, { layers: layers(TRANSIT_CLICKABLE.stations) })[0];
+        if (station) return tr.onSelect({ kind: "station", network: String(station.properties.network), station: String(station.properties.station) });
+        const line = m.queryRenderedFeatures(box, { layers: layers(["transit-lines"]) })[0];
+        if (line) return tr.onSelect({ kind: "line", network: String(line.properties.network), route: String(line.properties.route) });
+      }
+      if (latest.current.closeOnEmptyClick && hits.length === 0 && latest.current.selected) onSelect(null);
     });
     m.on("contextmenu", (e) => {
       e.preventDefault();
       latest.current.onContextMenu({ lng: e.lngLat.lng, lat: e.lngLat.lat, x: e.point.x, y: e.point.y });
     });
-    for (const layer of ["places", "clusters"]) {
+    for (const layer of ["places", "clusters", ...TRANSIT_CLICKABLE.stations, "transit-lines"]) {
       m.on("mouseenter", layer, () => (m.getCanvas().style.cursor = "pointer"));
       m.on("mouseleave", layer, () => (m.getCanvas().style.cursor = ""));
     }
@@ -250,6 +309,7 @@ export function MapView({ places, selected, onSelect, draft, onDraftMove, onCont
     void icons.then((list) => {
       for (const [c, img] of list) if (!m.hasImage(`cat-${c}`)) m.addImage(`cat-${c}`, img, { pixelRatio: 2 });
     });
+    installTransit(m, dark);
     if (m.getSource("places")) return;
     m.addSource("places", { type: "geojson", data: toGeoJson(latest.current.places), cluster: true, clusterRadius: 44, clusterMaxZoom: 13 });
     const ring = dark ? "#1c1c1f" : "#ffffff";
@@ -319,6 +379,119 @@ export function MapView({ places, selected, onSelect, draft, onDraftMove, onCont
     });
   }
 
+  /** The transport layers, under the places (added first, or below the clusters if those exist). */
+  function installTransit(m: maplibregl.Map, dark: boolean) {
+    if (m.getSource("transit-lines")) return;
+    const tr = latest.current.transit;
+    const before = m.getLayer("clusters") ? "clusters" : undefined;
+    const ring = dark ? "#1c1c1f" : "#ffffff";
+    const ink = dark ? "#9ca3af" : "#4b5563";
+    m.addSource("transit-lines", { type: "geojson", data: tr?.data?.lines ?? EMPTY });
+    m.addSource("transit-stations", { type: "geojson", data: tr?.data?.stations ?? EMPTY });
+    m.addSource("transit-focus-lines", { type: "geojson", data: focusLines(tr?.focus ?? null) });
+    m.addSource("transit-focus-stops", { type: "geojson", data: focusStops(tr?.focus ?? null) });
+    m.addSource("transit-focus-station", { type: "geojson", data: focusStation(tr?.focus ?? null) });
+    // Wider for trams and metros (rank 3+) than for buses.
+    const width = (scale: number): maplibregl.ExpressionSpecification => [
+      "interpolate", ["linear"], ["zoom"],
+      10, ["*", scale, ["case", [">=", ["get", "rank"], 3], 2, 1]],
+      16, ["*", scale, ["case", [">=", ["get", "rank"], 3], 6, 3.5]],
+    ];
+    m.addLayer(
+      {
+        id: "transit-lines",
+        type: "line",
+        source: "transit-lines",
+        layout: { "line-join": "round", "line-cap": "round", "line-sort-key": ["get", "rank"] },
+        paint: { "line-color": ["get", "color"], "line-width": width(1), "line-opacity": tr?.focus?.shapes.length ? 0.25 : 0.8 },
+      },
+      before,
+    );
+    m.addLayer(
+      {
+        id: "transit-stations",
+        type: "circle",
+        source: "transit-stations",
+        minzoom: 13,
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 13, 2, 17, 5],
+          "circle-color": ring,
+          "circle-stroke-color": ink,
+          "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 13, 1, 17, 2],
+          "circle-opacity": tr?.focus?.shapes.length ? 0.4 : 1,
+          "circle-stroke-opacity": tr?.focus?.shapes.length ? 0.4 : 1,
+        },
+      },
+      before,
+    );
+    m.addLayer(
+      {
+        id: "transit-station-labels",
+        type: "symbol",
+        source: "transit-stations",
+        minzoom: 15.5,
+        layout: { "text-field": ["get", "name"], "text-font": FONT, "text-size": 11, "text-offset": [0, 0.9], "text-anchor": "top", "text-max-width": 9, "text-optional": true },
+        paint: { "text-color": ink, "text-halo-color": ring, "text-halo-width": 1.2 },
+      },
+      before,
+    );
+    // The line in a transport window: white casing, its colour, its stops.
+    m.addLayer(
+      {
+        id: "transit-focus-casing",
+        type: "line",
+        source: "transit-focus-lines",
+        layout: { "line-join": "round", "line-cap": "round" },
+        paint: { "line-color": ring, "line-width": ["interpolate", ["linear"], ["zoom"], 10, 6, 16, 11] },
+      },
+      before,
+    );
+    m.addLayer(
+      {
+        id: "transit-focus-lines",
+        type: "line",
+        source: "transit-focus-lines",
+        layout: { "line-join": "round", "line-cap": "round" },
+        paint: { "line-color": ["get", "color"], "line-width": ["interpolate", ["linear"], ["zoom"], 10, 3.5, 16, 7] },
+      },
+      before,
+    );
+    m.addLayer(
+      {
+        id: "transit-focus-stops",
+        type: "circle",
+        source: "transit-focus-stops",
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 2.5, 16, 6],
+          "circle-color": ring,
+          "circle-stroke-color": ["get", "color"],
+          "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 10, 1.5, 16, 3],
+        },
+      },
+      before,
+    );
+    m.addLayer(
+      {
+        id: "transit-focus-labels",
+        type: "symbol",
+        source: "transit-focus-stops",
+        minzoom: 13,
+        layout: { "text-field": ["get", "name"], "text-font": FONT, "text-size": 11, "text-offset": [0, 1], "text-anchor": "top", "text-max-width": 9, "text-optional": true },
+        paint: { "text-color": dark ? "#e6e6e6" : "#24292f", "text-halo-color": ring, "text-halo-width": 1.5 },
+      },
+      before,
+    );
+    m.addLayer(
+      {
+        id: "transit-focus-station",
+        type: "circle",
+        source: "transit-focus-station",
+        paint: { "circle-radius": 11, "circle-color": ["get", "color"], "circle-opacity": 0.2, "circle-stroke-width": 2.5, "circle-stroke-color": ["get", "color"] },
+      },
+      before,
+    );
+  }
+
   // --- Follow the props ---
 
   // The first style was set at creation; swap it when the theme or the layer changes ("style.load" reinstalls the layers).
@@ -364,6 +537,25 @@ export function MapView({ places, selected, onSelect, draft, onDraftMove, onCont
     if (map?.getLayer("selected")) map.setFilter("selected", ["==", ["get", "id"], selected ?? ""]);
   }, [map, selected]);
 
+  // The transport layer, and the line or station in focus (the rest fades while one is).
+  const transitData = transit?.data ?? null;
+  const transitFocus = transit?.focus ?? null;
+  useEffect(() => {
+    (map?.getSource("transit-lines") as GeoJSONSource | undefined)?.setData(transitData?.lines ?? EMPTY);
+    (map?.getSource("transit-stations") as GeoJSONSource | undefined)?.setData(transitData?.stations ?? EMPTY);
+  }, [map, transitData]);
+  useEffect(() => {
+    if (!map?.getSource("transit-focus-lines")) return;
+    (map.getSource("transit-focus-lines") as GeoJSONSource).setData(focusLines(transitFocus));
+    (map.getSource("transit-focus-stops") as GeoJSONSource).setData(focusStops(transitFocus));
+    (map.getSource("transit-focus-station") as GeoJSONSource).setData(focusStation(transitFocus));
+    // A line in focus fades the others; a station alone doesn't.
+    const dimmed = !!transitFocus?.shapes.length;
+    map.setPaintProperty("transit-lines", "line-opacity", dimmed ? 0.25 : 0.8);
+    map.setPaintProperty("transit-stations", "circle-opacity", dimmed ? 0.4 : 1);
+    map.setPaintProperty("transit-stations", "circle-stroke-opacity", dimmed ? 0.4 : 1);
+  }, [map, transitFocus]);
+
   // The draggable marker of the place being added or edited.
   const marker = useRef<maplibregl.Marker | null>(null);
   useEffect(() => {
@@ -406,26 +598,45 @@ export function MapView({ places, selected, onSelect, draft, onDraftMove, onCont
             </button>
           )}
         >
-          {(close) =>
-            LAYERS.map((l) => (
-              <button
-                key={l}
-                className={layer === l ? "active" : ""}
-                onClick={() => {
-                  close();
-                  setLayer(l);
-                  try {
-                    localStorage.setItem(LAYER_KEY, l);
-                  } catch {
-                    // Not critical.
-                  }
-                }}
-              >
-                {t(l === "map" ? "layerMap" : "layerSatellite")}
-                {layer === l && <Check size={14} />}
-              </button>
-            ))
-          }
+          {(close) => (
+            <>
+              {LAYERS.map((l) => (
+                <button
+                  key={l}
+                  className={layer === l ? "active" : ""}
+                  onClick={() => {
+                    close();
+                    setLayer(l);
+                    try {
+                      localStorage.setItem(LAYER_KEY, l);
+                    } catch {
+                      // Not critical.
+                    }
+                  }}
+                >
+                  {t(l === "map" ? "layerMap" : "layerSatellite")}
+                  {layer === l && <Check size={14} />}
+                </button>
+              ))}
+              {transit?.available && (
+                <>
+                  <div className="menu-separator" />
+                  <button
+                    role="menuitemcheckbox"
+                    aria-checked={transit.on}
+                    className={transit.on ? "active" : ""}
+                    onClick={() => {
+                      close();
+                      transit.onToggle(!transit.on);
+                    }}
+                  >
+                    {t("layerTransit")}
+                    {transit.on && <Check size={14} />}
+                  </button>
+                </>
+              )}
+            </>
+          )}
         </Dropdown>
         {Math.abs(bearing) > 0.5 && (
           <button className="map-control" title={t("resetNorth")} aria-label={t("resetNorth")} onClick={() => map?.easeTo({ bearing: 0, pitch: 0 })}>

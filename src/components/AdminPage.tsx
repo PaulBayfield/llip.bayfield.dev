@@ -9,7 +9,7 @@ import { useSettings } from "../lib/settings";
 import type { StringKey } from "../lib/i18n";
 import { Dropdown, useToast } from "./common";
 import { CategoryBadge } from "./categories";
-import { Ban, Clock, Globe, Lock, MapPin, MoreHorizontal, Search, Star, Trash, UserIcon, X } from "./icons";
+import { Ban, Bus, Clock, Globe, Lock, MapPin, MoreHorizontal, Search, Star, Trash, UserIcon, X } from "./icons";
 import { Stars } from "./Stars";
 import { ReasonDialog, UsersPage } from "./settings/AdminPages";
 
@@ -376,6 +376,7 @@ const LOG_FILTERS: { id: string; label: StringKey }[] = [
   { id: "place.", label: "places" },
   { id: "user.", label: "users" },
   { id: "setting.", label: "logSettings" },
+  { id: "transit.", label: "transit" },
 ];
 
 function LogTab({ user }: { user?: string }) {
@@ -420,6 +421,7 @@ const LOG_ICONS: Record<AuditEntry["targetType"], ReactNode> = {
   review: <Star size={16} />,
   place: <MapPin size={16} />,
   setting: <Globe size={16} />,
+  transit: <Bus size={16} />,
 };
 
 function LogRow({ entry: e }: { entry: AuditEntry }) {

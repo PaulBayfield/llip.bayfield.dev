@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError, canContribute, type GeoResult, type Me, type Place, type ServerInfo } from "./lib/api";
+import { api, ApiError, canContribute, type GeoResult, type Me, type Place, type ServerInfo, type TransitMap, type TransitView } from "./lib/api";
 import { AppContext, densest, matches, type AppContextValue, type Draft, type ListFilter, type MapApi, type SettingsPage } from "./lib/app";
 import { MOBILE_QUERY, invalidate, useApi, useMediaQuery } from "./lib/hooks";
 import { useRouter } from "./lib/router";
@@ -12,6 +12,8 @@ import { SearchDialog } from "./components/SearchDialog";
 import { UserProfileDialog } from "./components/UserProfileDialog";
 import { SavedPage } from "./components/SavedPage";
 import { AdminPage } from "./components/AdminPage";
+import { TransitWindow } from "./components/TransitWindow";
+import type { TransitFocus } from "./components/MapView";
 import { PublicPage } from "./components/PublicPage";
 import { Toolbar } from "./components/Toolbar";
 import { MapView } from "./components/MapView";
@@ -102,6 +104,22 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
   });
   const server = useApi<ServerInfo>("/app/server").data;
   const placesReq = useApi<Place[]>("/app/places", true);
+  // Public transport: the layer (when on), and the window's lines and stations, back to front.
+  const transitData = useApi<TransitMap>(server?.transit && settings.transit ? "/app/transit/map" : null).data ?? null;
+  const [transitStack, setTransitStack] = useState<TransitView[]>([]);
+  const [transitFocus, setTransitFocus] = useState<TransitFocus | null>(null);
+  const openTransit = useCallback((view: TransitView) => {
+    setTransitStack((s) => {
+      const top = s[s.length - 1];
+      if (top && JSON.stringify(top) === JSON.stringify(view)) return s;
+      // A short trail is enough to go back.
+      return [...s.slice(-9), view];
+    });
+  }, []);
+  const closeTransit = useCallback(() => {
+    setTransitStack([]);
+    setTransitFocus(null);
+  }, []);
 
   useEffect(() => {
     if (new URLSearchParams(location.search).has("settings")) router.setQuery({ settings: undefined }, true);
@@ -284,6 +302,7 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
       setProfileUser(id);
     },
     toggleSave,
+    openTransit,
   };
 
   // The same keys as Calendar and Notes.
@@ -366,7 +385,24 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
               onContextMenu={canContribute(me) ? setMenu : () => {}}
               onReady={setMap}
               closeOnEmptyClick={settings.placeDetails === "popover"}
+              transit={{
+                data: transitData,
+                focus: transitFocus,
+                onSelect: openTransit,
+                available: !!server?.transit,
+                on: settings.transit,
+                onToggle: (on) => update({ transit: on }),
+              }}
             />
+            {transitStack.length > 0 && r.name === "map" && (
+              <TransitWindow
+                stack={transitStack}
+                onOpen={openTransit}
+                onBack={() => setTransitStack((s) => s.slice(0, -1))}
+                onClose={closeTransit}
+                onFocus={setTransitFocus}
+              />
+            )}
             {draft && draft.lat === null && <div className="map-hint">{t("pickOnMap")}</div>}
             {r.name === "saved" && <SavedPage />}
             {r.name === "admin" && me.role === "admin" && <AdminPage />}

@@ -13,6 +13,8 @@ import { HttpError, bad, body, str } from "./http.ts";
 import { setPublicPage } from "./public.ts";
 import { setPublicMcp } from "./public-mcp.ts";
 import { USERNAME, getUser, isRole, type User } from "./users.ts";
+import { catalogueEntry, searchCatalogue } from "./transit/catalogue.ts";
+import { queueImport } from "./transit/import.ts";
 
 /** With OIDC_ADMIN_GROUPS set, admin rights follow the provider's groups (see auth.ts), not this page. */
 const GROUP_MANAGED = "Admins come from your identity provider's groups: add or remove them there.";
@@ -267,6 +269,55 @@ adminRoutes.get("/audit", async (c) => {
     ORDER BY audit_log.id DESC
     LIMIT ${limit + 1}`;
   return c.json({ items: rows.slice(0, limit), more: rows.length > limit });
+});
+
+// --- Public transport networks (see transit/) ---
+
+adminRoutes.get("/transit", async (c) =>
+  c.json(
+    await sql`
+      SELECT id, title, url, timezone, status, error, stats, added_at, checked_at, imported_at
+      FROM transit_networks ORDER BY title`,
+  ),
+);
+
+/** transport.data.gouv.fr's public transport datasets with a GTFS feed, matching `?q=`. */
+adminRoutes.get("/transit/catalogue", async (c) => {
+  try {
+    return c.json(await searchCatalogue(str(c.req.query("q"), 100)));
+  } catch (e) {
+    throw new HttpError(503, `transport.data.gouv.fr can't be reached: ${(e as Error).message}`);
+  }
+});
+
+adminRoutes.post("/transit", async (c) => {
+  const id = str((await body(c)).id, 64);
+  const entry = await catalogueEntry(id).catch(() => undefined);
+  if (!entry) throw bad("This network isn't in transport.data.gouv.fr's catalogue");
+  const [added] = await sql`
+    INSERT INTO transit_networks (id, title, url) VALUES (${entry.id}, ${entry.title}, ${entry.url})
+    ON CONFLICT (id) DO NOTHING RETURNING id`;
+  if (!added) throw new HttpError(409, "This network is already on Llip");
+  await audit(c.get("user"), "transit.add", { type: "transit", id: entry.id, label: entry.title }, { area: entry.area });
+  void queueImport(entry.id);
+  return c.json({ ok: true }, 201);
+});
+
+/** Downloads the feed again now, even if it looks unchanged. */
+adminRoutes.post("/transit/:id/refresh", async (c) => {
+  const id = c.req.param("id");
+  const [n] = await sql`SELECT 1 FROM transit_networks WHERE id = ${id}`;
+  if (!n) throw new HttpError(404, "This network isn't on Llip anymore");
+  void queueImport(id, true);
+  return c.json({ ok: true });
+});
+
+adminRoutes.delete("/transit/:id", async (c) => {
+  const id = c.req.param("id");
+  // Its lines, stops and timetables go with it (ON DELETE CASCADE).
+  const [gone] = await sql<{ title: string }[]>`DELETE FROM transit_networks WHERE id = ${id} RETURNING title`;
+  if (gone) await audit(c.get("user"), "transit.remove", { type: "transit", id, label: gone.title });
+  return c.json({ ok: true });
 });
 
 // --- Server switches ---

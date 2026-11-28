@@ -1,11 +1,11 @@
-import { useState } from "react";
-import { ROLES, api, type AdminUser, type Role } from "../../lib/api";
+import { useEffect, useRef, useState } from "react";
+import { ROLES, api, type AdminUser, type Role, type TransitCatalogueEntry, type TransitNetwork } from "../../lib/api";
 import { useApp } from "../../lib/app";
 import { invalidate, useApi } from "../../lib/hooks";
 import { useSettings } from "../../lib/settings";
 import type { UpdateCheck } from "../../lib/updates";
-import { ConfirmDialog, CopyButton, Dialog, Dropdown, useToast } from "../common";
-import { Ban, Check, Clock, ExternalLink, Eye, EyeOff, Lock, MoreHorizontal, Plus, Star } from "../icons";
+import { ConfirmDialog, CopyButton, Dialog, Dropdown, Spinner, useToast } from "../common";
+import { Ban, Check, Clock, ExternalLink, Eye, EyeOff, Lock, MoreHorizontal, Plus, Search, Star } from "../icons";
 import { PageHeader, Row, Switch } from "./common";
 
 /** The anonymous public page (/public): ratings without comments or names, for anyone. */
@@ -373,6 +373,164 @@ function NewUserDialog({ onClose, onCreated }: { onClose: () => void; onCreated:
         </div>
       </form>
     </Dialog>
+  );
+}
+
+/** Public transport networks: which ones this server imports from transport.data.gouv.fr, and how their last import went. */
+export function TransitSettings() {
+  const { t, f } = useSettings();
+  const toast = useToast();
+  const networks = useApi<TransitNetwork[]>("/app/admin/transit");
+  const [query, setQuery] = useState("");
+  const [q, setQ] = useState("");
+  const [removing, setRemoving] = useState<TransitNetwork | null>(null);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setQ(query.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+  const results = useApi<TransitCatalogueEntry[]>(q.length >= 2 ? `/app/admin/transit/catalogue?q=${encodeURIComponent(q)}` : null);
+  const reload = () => {
+    invalidate("/app/admin/transit");
+    networks.reload();
+  };
+
+  // While an import runs, the list refreshes; when one finishes, the map learns there are lines.
+  const busy = (networks.data ?? []).some((n) => n.status === "importing" || n.status === "pending");
+  const wasBusy = useRef(busy);
+  useEffect(() => {
+    if (wasBusy.current && !busy) invalidate("/app/server");
+    wasBusy.current = busy;
+    if (!busy) return;
+    const timer = window.setInterval(reload, 3000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [busy]);
+
+  const act = async (fn: () => Promise<unknown>, message: string) => {
+    try {
+      await fn();
+      reload();
+      toast(message);
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  };
+  const on = new Set((networks.data ?? []).map((n) => n.id));
+
+  return (
+    <>
+      <PageHeader title={t("transit")} hint={t("transitSettingsHint")} />
+      <section>
+        <div className="settings-list">
+          {(networks.data ?? []).length === 0 && <div className="settings-list-row muted small">{t("transitNoNetworks")}</div>}
+          {(networks.data ?? []).map((n) => (
+            <div key={n.id} className="settings-list-row">
+              <div className="settings-list-main">
+                <span>
+                  {n.title}
+                  {n.status === "ready" && <span className="badge good">{t("transitReady")}</span>}
+                  {(n.status === "importing" || n.status === "pending") && (
+                    <span className="badge">
+                      <Spinner /> {t("transitImporting")}
+                    </span>
+                  )}
+                  {n.status === "failed" && (
+                    <span className="badge bad" title={n.error}>
+                      {t("transitFailed")}
+                    </span>
+                  )}
+                </span>
+                <span className="small muted">
+                  {n.importedAt
+                    ? t("transitStats", { routes: n.stats.routes ?? 0, stations: n.stats.stations ?? 0, when: f.relative(n.importedAt, t) })
+                    : t("transitNeverImported")}
+                  {n.stats.to && <> · {t("transitUntil", { date: f.mediumDate(n.stats.to) })}</>}
+                </span>
+                {n.status === "failed" && n.error && <span className="small error-text">{n.error}</span>}
+              </div>
+              <Dropdown button={(_, toggle) => <button className="icon-button small" aria-label="More" onClick={toggle}><MoreHorizontal size={14} /></button>}>
+                {(close) => (
+                  <>
+                    <button
+                      disabled={n.status === "importing"}
+                      onClick={() => {
+                        close();
+                        void act(() => api(`/app/admin/transit/${encodeURIComponent(n.id)}/refresh`, { method: "POST" }), t("transitUpdating"));
+                      }}
+                    >
+                      {t("transitUpdateNow")}
+                    </button>
+                    <a href={n.url} target="_blank" rel="noreferrer noopener">
+                      {t("transitFeed")}
+                      <ExternalLink size={14} />
+                    </a>
+                    <div className="menu-separator" />
+                    <button
+                      className="danger"
+                      onClick={() => {
+                        close();
+                        setRemoving(n);
+                      }}
+                    >
+                      {t("transitRemove")}
+                    </button>
+                  </>
+                )}
+              </Dropdown>
+            </div>
+          ))}
+        </div>
+      </section>
+      <section>
+        <h3>{t("transitAdd")}</h3>
+        <div className="search-field small">
+          <Search size={14} />
+          <input className="text-field" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("transitSearchPlaceholder")} />
+        </div>
+        {results.error && <p className="error-text small">{results.error}</p>}
+        {q.length >= 2 && results.data && (
+          <div className="settings-list" style={{ marginTop: 8 }}>
+            {results.data.length === 0 && <div className="settings-list-row muted small">{t("noResults")}</div>}
+            {results.data.map((e) => (
+              <div key={e.id} className="settings-list-row">
+                <div className="settings-list-main">
+                  <span>{e.title}</span>
+                  {e.area && <span className="small muted">{e.area}</span>}
+                </div>
+                {on.has(e.id) ? (
+                  <span className="badge">{t("transitAdded")}</span>
+                ) : (
+                  <button className="text-button" onClick={() => void act(() => api("/app/admin/transit", { body: { id: e.id } }), t("transitAddedToast"))}>
+                    <Plus size={14} />
+                    {t("transitAddButton")}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+        <p className="small muted" style={{ marginTop: 8 }}>
+          {t("transitSource")}{" "}
+          <a href="https://transport.data.gouv.fr" target="_blank" rel="noreferrer noopener">
+            transport.data.gouv.fr
+          </a>
+        </p>
+      </section>
+      {removing && (
+        <ConfirmDialog
+          title={t("transitRemove")}
+          text={t("transitRemoveConfirm", { name: removing.title })}
+          action={t("remove")}
+          onConfirm={async () => {
+            await api(`/app/admin/transit/${encodeURIComponent(removing.id)}`, { method: "DELETE" });
+            reload();
+            invalidate("/app/server");
+            invalidate("/app/transit/map");
+          }}
+          onClose={() => setRemoving(null)}
+        />
+      )}
+    </>
   );
 }
 

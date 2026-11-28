@@ -59,6 +59,7 @@ Key features:
 - **To-do list** (`/saved`): save the places you want to try ("Not been yet" when adding one, or Save on a place). They're grouped by category; rating one moves it to Done. "Everyone" shows what the whole group wants to try, and who
 - **Lists and filters:** all places, the ones you added, the ones you haven't rated yet, the top rated (4 stars and up), and per category. The side panel lists the places in view (or everywhere), sorted by date, rating, name or distance, and filtered by price
 - **Live:** whatever a friend adds, edits, deletes or rates shows up at once on every open screen, with a notice when someone adds or rates a place (Server-Sent Events over PostgreSQL `LISTEN/NOTIFY`)
+- **Public transport:** the bus, tram and metro lines and stops of the networks an admin picks (**Settings → Public transport**, Reims to start with), from the official timetables published on [transport.data.gouv.fr](https://transport.data.gouv.fr) (GTFS). Turn the layer on from the layers button; click a line to see its stops in each direction, drawn on the map, or a stop to see its lines and next departures (published timetables, not live). A place's details list the stops within 500 m. Networks are imported in the background and checked every night
 - **Shareable links:** `/p/<id>` opens a place
 - **Public page** (`/public`, off by default): a read-only map anyone can open without signing in, with each place's ratings but no comments and no names. It's laid out like the app: a sidebar with all places, the top rated, private places and the categories; the side panel's list (in view or everywhere, sorted, filtered by price); and a search (`Ctrl+K`) over the places and categories only, never addresses. A welcome panel explains the map, private places and what stays private. An admin turns it on in **Settings → Public page**
 - **Search** (`Ctrl+K`): places, categories, addresses (and add the result as a new place), settings
@@ -259,6 +260,12 @@ Right-click (or long-press) the map to add a place there.
   - The key can be a server key (restricted to those two APIs and your server's IP), or a website key that allows `https://llip.bayfield.dev/*`: the server sends that address as the referer.
   - Point `GEOCODER_URL` at your own GeoPol or Photon instance if you'd rather not use geo.bayfield.dev.
 
+
+### Public transport data
+
+- **Source:** the public transport datasets of [transport.data.gouv.fr](https://transport.data.gouv.fr) with a GTFS feed (every French transport authority must publish there, under the Licence Ouverte / ODbL depending on the network). The server downloads the catalogue (cached a day) and the feeds of the networks an admin added, never the browser.
+- **Storage:** timetables are kept compactly: a trip is a start time on a shared timing profile of a route's stop pattern, so Reims (452,000 stop times) takes about 4 MB and Lyon about 60 MB. Unchanged feeds (same `ETag`) aren't downloaded again.
+- **Import:** one network at a time, streamed from the ZIP. A large network needs memory while it imports (about 500 MB for Lyon): the Île-de-France feed (230 MB) needs a bigger server.
 
 ## ❤️ • Health Check
 

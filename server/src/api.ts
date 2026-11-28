@@ -16,6 +16,7 @@ import { publish, subscribe } from "./events.ts";
 import { geocoder, placeDetails, reverse, suggest } from "./geocode.ts";
 import { audit } from "./audit.ts";
 import { adminRoutes, removePlace } from "./admin.ts";
+import { transitAvailable, transitRoutes } from "./transit/api.ts";
 import { canSeeProfile, getUser, isShown, meView, shownId, shownName, type User } from "./users.ts";
 
 export const api = new Hono<AppEnv>();
@@ -427,7 +428,14 @@ api.post("/sessions/revoke-others", async (c) => {
 // --- Server ---
 
 api.get("/server", async (c) =>
-  c.json({ oidc: oidc ? { name: oidc.name, adminGroups: oidc.adminGroups.length > 0 } : null, geocoder, version: APP_VERSION, publicPage: await publicPageEnabled(), publicMcp: await publicMcpSetting() }),
+  c.json({
+    oidc: oidc ? { name: oidc.name, adminGroups: oidc.adminGroups.length > 0 } : null,
+    geocoder,
+    version: APP_VERSION,
+    publicPage: await publicPageEnabled(),
+    publicMcp: await publicMcpSetting(),
+    transit: await transitAvailable(),
+  }),
 );
 
 /** Whether a newer release is out. `?refresh=1` skips the cache (the "Check for updates" button). */
@@ -441,3 +449,4 @@ api.get("/updates", async (c) => {
 });
 
 api.route("/admin", adminRoutes);
+api.route("/transit", transitRoutes);

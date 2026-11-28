@@ -1318,3 +1318,281 @@
     max-width: 100%;
   }
 }
+
+/* ---------- Public transport ---------- */
+
+/* A line's number in its colours. */
+.line-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 24px;
+  height: 20px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--line);
+  color: var(--line-text);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+button.line-badge {
+  cursor: pointer;
+}
+button.line-badge:hover {
+  filter: brightness(1.1);
+}
+.transit-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* The small window over the map. */
+.transit-window {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  width: 340px;
+  max-height: calc(100% - 24px);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  font-size: 13px;
+}
+.transit-window-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 6px 0 10px;
+}
+.transit-window-bar .icon-button:first-child {
+  margin-left: -6px;
+}
+.transit-window-kind {
+  flex: 1;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+}
+.transit-window-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 14px 14px;
+  overflow-y: auto;
+  min-height: 0;
+}
+.transit-line-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.transit-line-head .line-badge {
+  height: 24px;
+  min-width: 30px;
+  font-size: 13px;
+}
+.transit-line-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.transit-line-title strong {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.transit-stop-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--primary);
+}
+.transit-directions {
+  display: flex;
+  width: 100%;
+}
+.transit-directions button {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A line's stops, on a vertical line in its colour. */
+.transit-stops {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.transit-stops li {
+  position: relative;
+  padding-left: 22px;
+}
+.transit-stops li::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--line);
+}
+.transit-stops li:first-child::before {
+  top: 50%;
+}
+.transit-stops li:last-child::before {
+  bottom: 50%;
+}
+.transit-stops li::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin-top: -5px;
+  border: 2px solid var(--line);
+  border-radius: 50%;
+  background: var(--bg-elevated);
+}
+.transit-stops li.end::after {
+  left: 1px;
+  width: 10px;
+  height: 10px;
+  margin-top: -7px;
+}
+.transit-stops button {
+  width: 100%;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.transit-stops li.end button {
+  font-weight: 600;
+}
+.transit-stops button:hover {
+  background: var(--hover);
+}
+
+/* Next departures. */
+.transit-departures-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.transit-departures {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.transit-departures li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.transit-departures li:last-child {
+  border-bottom: 0;
+}
+.transit-headsign {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.transit-times {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.transit-times strong {
+  color: var(--primary);
+}
+.transit-times span {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.transit-note {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+/* In a place's details. */
+.transit-nearby {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.transit-nearby li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.transit-nearby-stop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.transit-nearby-stop:hover .transit-nearby-name {
+  text-decoration: underline;
+}
+.transit-nearby-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+@media (max-width: 760px) {
+  .transit-window {
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: auto;
+    max-height: 55%;
+  }
+}

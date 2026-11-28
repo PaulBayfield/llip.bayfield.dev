@@ -2,9 +2,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useApp, type SettingsPage } from "../lib/app";
 import { useSettings } from "../lib/settings";
 import type { StringKey } from "../lib/i18n";
-import { Database, Globe, Info, Keyboard, Shield, Sliders, Sparkles, UserIcon, Users, X } from "./icons";
+import { Bus, Database, Globe, Info, Keyboard, Shield, Sliders, Sparkles, UserIcon, Users, X } from "./icons";
 import { DataPage, PreferencesPage, ProfilePage, SecurityPage } from "./settings/AccountPages";
-import { AboutPage, PublicPageSettings } from "./settings/AdminPages";
+import { AboutPage, PublicPageSettings, TransitSettings } from "./settings/AdminPages";
 import { AssistantPage } from "./settings/AssistantPage";
 import { PageHeader } from "./settings/common";
 import { ShortcutList } from "./Shortcuts";
@@ -52,6 +52,7 @@ export function SettingsDialog({ page: initialPage, onClose }: { page: SettingsP
                 },
               },
               { id: "public" as const, label: "publicPage" as const, icon: <Globe />, page: () => <PublicPageSettings /> },
+              { id: "transit" as const, label: "transit" as const, icon: <Bus />, page: () => <TransitSettings /> },
             ]
           : []),
         { id: "about", label: "about", icon: <Info />, page: () => <AboutPage updates={updates} /> },

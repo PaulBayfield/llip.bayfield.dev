@@ -10,6 +10,7 @@ import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { DEV_LOGIN_USER, DIST_DIR, GEOCODER_URL, GOOGLE_MAPS_API_KEY, PORT, PUBLIC_URL, oidc, umami } from "./config.ts";
 import { migrate, sql } from "./db.ts";
+import { startTransitImports } from "./transit/import.ts";
 import { api } from "./api.ts";
 import { authRoutes, sameOrigin } from "./auth.ts";
 import { mcp } from "./mcp.ts";
@@ -18,6 +19,8 @@ import { publicMcp } from "./public-mcp.ts";
 import { HttpError } from "./http.ts";
 
 await migrate();
+// Public transport feeds: imported in the background, then checked once a day (see transit/import.ts).
+startTransitImports();
 
 const indexPath = resolve(DIST_DIR, "index.html");
 const attr = (v: string) => v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");

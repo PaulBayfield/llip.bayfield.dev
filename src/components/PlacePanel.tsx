@@ -13,6 +13,7 @@ import { Bookmark, ChevronLeft, Copy, ExternalLink, LinkIcon, Lock, MapPin, More
 import { routePath } from "../lib/router";
 import { StarInput, Stars } from "./Stars";
 import { SaveButton } from "./SavedPage";
+import { NearbyTransit } from "./TransitWindow";
 import { PRICED, PRICES, PricePicker, PriceTag, priceLabel, priceSymbol } from "./Price";
 
 /** `details`: the open place shows here; false when it's in the popup on the map instead. */
@@ -434,6 +435,8 @@ export function PlaceDetails({ id, variant }: { id: string; variant: "popover" |
             )}
           </span>
         </section>
+
+        <NearbyTransit lat={place.lat} lng={place.lng} />
 
         {canContribute(me) && (
           <section className="panel-section">

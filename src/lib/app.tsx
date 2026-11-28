@@ -1,10 +1,10 @@
 // What every part of the signed-in app can reach: the user, the places, navigation, the map.
 
 import { createContext, useContext } from "react";
-import type { Category, Me, Place, Season, ServerInfo } from "./api";
+import type { Category, Me, Place, Season, ServerInfo, TransitView } from "./api";
 import type { Route } from "./router";
 
-export type SettingsPage = "profile" | "preferences" | "security" | "assistant" | "data" | "shortcuts" | "users" | "public" | "about";
+export type SettingsPage = "profile" | "preferences" | "security" | "assistant" | "data" | "shortcuts" | "users" | "public" | "transit" | "about";
 
 /** The sidebar's lists: everything, places I added, places I haven't rated, 4 stars and up. */
 export type ListFilter = "all" | "mine" | "unrated" | "top";
@@ -79,6 +79,8 @@ export interface AppContextValue {
   openProfile: (userId: string) => void;
   /** Adds the place to my to-do list, or takes it off. */
   toggleSave: (place: Place) => Promise<void>;
+  /** Opens a line or a station in the transport window. */
+  openTransit: (view: TransitView) => void;
 }
 
 export const AppContext = createContext<AppContextValue | null>(null);
