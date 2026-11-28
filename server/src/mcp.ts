@@ -29,7 +29,7 @@ async function requireToken(c: Context<McpEnv>, next: Next) {
     ? await sql<{ id: string; userId: string; lastUsedAt: Date | null }[]>`SELECT id, user_id, last_used_at FROM api_tokens WHERE token_hash = ${sha256(token)}`
     : [];
   const user = row && (await getUser(row.userId));
-  if (!row || !user) {
+  if (!row || !user || user.suspendedAt) {
     c.header("WWW-Authenticate", `Bearer realm="Llip", error="invalid_token"`);
     throw new HttpError(401, "Create a token in Llip's Settings → Assistant, and send it as Authorization: Bearer <token>");
   }

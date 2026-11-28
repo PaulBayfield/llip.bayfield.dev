@@ -17,6 +17,9 @@ export interface User {
   instructions: string;
   /** Set by an admin: the others see neither their name nor their profile. */
   privateProfile: boolean;
+  /** Set by an admin: can't sign in (sessions, SSO, assistant tokens), but their places and reviews stay. */
+  suspendedAt: Date | null;
+  suspendedReason: string;
   createdAt: Date;
   lastSeenAt: Date | null;
 }

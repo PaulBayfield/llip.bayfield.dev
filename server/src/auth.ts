@@ -51,7 +51,7 @@ async function currentSession(c: Context): Promise<(Session & { user: User }) | 
     SELECT id, user_id, method, expires_at, last_seen_at FROM sessions WHERE id = ${sha256(token)}`;
   if (!s || s.expiresAt < new Date()) return null;
   const user = await getUser(s.userId);
-  if (!user) return null;
+  if (!user || user.suspendedAt) return null;
   // Slide the idle expiry, at most once a minute per session.
   if (Date.now() - s.lastSeenAt.getTime() > 60_000) {
     const expires = new Date(Date.now() + SESSION_IDLE_DAYS * DAY);
@@ -97,6 +97,8 @@ export async function sameOrigin(c: Context, next: Next) {
 }
 
 const isDevOrigin = (o: string) => process.env.NODE_ENV !== "production" && /^http:\/\/localhost:\d+$/.test(o);
+
+export const SUSPENDED = "Your Llip account is suspended. Ask an admin.";
 
 export async function signOutEverywhere(userId: string, except?: string) {
   await sql`DELETE FROM sessions WHERE user_id = ${userId} AND id <> ${except ?? ""}`;
@@ -268,6 +270,7 @@ authRoutes.get("/oidc/callback", async (c) => {
     if (!infoRes.ok || info.sub !== id.sub) throw new Error("Couldn't read your profile from the provider");
 
     const user = await oidcUser({ ...info, groups: info.groups ?? (id.groups as string[] | undefined) });
+    if (user.suspendedAt) return fail(SUSPENDED);
     await startSession(c, user, "oidc");
     return c.redirect("/");
   } catch (e) {
@@ -285,6 +288,7 @@ authRoutes.post("/dev-login", async (c) => {
     await sql`INSERT INTO users (id, name, role) VALUES (${DEV_LOGIN_USER}, ${DEV_LOGIN_USER}, ${count === 0 ? "admin" : "collaborator"})`;
     user = (await getUser(DEV_LOGIN_USER))!;
   }
+  if (user.suspendedAt) throw new HttpError(403, SUSPENDED);
   await startSession(c, user, "dev");
   return c.json({ ok: true });
 });

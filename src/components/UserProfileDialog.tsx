@@ -1,5 +1,5 @@
 // Someone's profile: every place they rated, with their rating and comment. Opens from a review's
-// author or "Added by". An admin can make a profile private (Settings → Users): the server then
+// author or "Added by". An admin can make a profile private (Moderation → Users): the server then
 // refuses it to everyone but its owner.
 
 import { useMemo, useState } from "react";

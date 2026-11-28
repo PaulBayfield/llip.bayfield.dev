@@ -3,7 +3,7 @@ import { useApp, matches, type ListFilter } from "../lib/app";
 import { useSettings } from "../lib/settings";
 import { CATEGORIES, CATEGORY_COLORS, CategoryIcon, categoryLabel } from "./categories";
 import { SEASONS, SEASON_COLORS, SeasonIcon, seasonLabel } from "./seasons";
-import { Bookmark, MapIcon, PanelLeft, Search, Smile, Star, UserIcon } from "./icons";
+import { Bookmark, MapIcon, PanelLeft, Search, Shield, Smile, Star, UserIcon } from "./icons";
 
 const MIN_W = 200;
 const MAX_W = 480;
@@ -49,6 +49,12 @@ export function Sidebar() {
           <span className="row-label">{t("toDo")}</span>
           <span className="row-meta">{todo ? f.number(todo) : ""}</span>
         </button>
+        {me.role === "admin" && (
+          <button className={`sidebar-row${route.name === "admin" ? " active" : ""}`} onClick={() => navigate({ name: "admin" }, {})}>
+            <Shield />
+            <span className="row-label">{t("moderation")}</span>
+          </button>
+        )}
         <div className="sidebar-separator" />
         {lists.map((l) => (
           <button

@@ -4,17 +4,19 @@ import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { sql, CATEGORIES, SEASONS, type Category, type Season, type Sql } from "./db.ts";
 import { APP_VERSION, UPDATE_CHECK, oidc } from "./config.ts";
-import { requireAdmin, requireCollaborator, requireUser, signOutEverywhere, type AppEnv } from "./auth.ts";
+import { requireCollaborator, requireUser, signOutEverywhere, type AppEnv } from "./auth.ts";
 import { randomToken, sha256 } from "./crypto.ts";
 import { TOKEN_PREFIX } from "./mcp.ts";
 import { buildProfile } from "./profile.ts";
-import { publicPageEnabled, setPublicPage } from "./public.ts";
-import { publicMcpSetting, setPublicMcp } from "./public-mcp.ts";
+import { publicPageEnabled } from "./public.ts";
+import { publicMcpSetting } from "./public-mcp.ts";
 import { HttpError, bad, body, rateLimit, str } from "./http.ts";
 import { RELEASES_URL, updateStatus } from "./updates.ts";
 import { publish, subscribe } from "./events.ts";
 import { geocoder, placeDetails, reverse, suggest } from "./geocode.ts";
-import { USERNAME, canSeeProfile, getUser, isRole, isShown, meView, shownId, shownName, type User } from "./users.ts";
+import { audit } from "./audit.ts";
+import { adminRoutes, removePlace } from "./admin.ts";
+import { canSeeProfile, getUser, isShown, meView, shownId, shownName, type User } from "./users.ts";
 
 export const api = new Hono<AppEnv>();
 api.use("*", requireUser);
@@ -107,6 +109,8 @@ async function assertCanEdit(id: string, user: User) {
   const [p] = await sql<{ createdBy: string | null }[]>`SELECT created_by FROM places WHERE id = ${id}`;
   if (!p) throw new HttpError(404, "This place doesn't exist anymore");
   if (p.createdBy !== user.id && user.role !== "admin") throw new HttpError(403, "Only the person who added this place can change it");
+  /** An admin acting on someone else's place: logged (see audit.ts). */
+  return { ownedBy: p.createdBy, byAdmin: p.createdBy !== user.id };
 }
 
 api.get("/places", async (c) => {
@@ -148,12 +152,19 @@ api.post("/places", requireCollaborator, async (c) => {
 api.patch("/places/:id", requireCollaborator, async (c) => {
   const user = c.get("user");
   const id = c.req.param("id");
-  await assertCanEdit(id, user);
+  const { byAdmin } = await assertCanEdit(id, user);
   const patch = parsePlace(await body(c), true);
   if (Object.keys(patch).length) {
     await sql.begin(async (tx) => {
       if (patch.lat !== undefined) await assertFreeSpot(tx as unknown as Sql, patch.lat as number, patch.lng as number, id);
+      const [before] = await tx<Record<string, unknown>[]>`SELECT ${tx(Object.keys(patch))}, name, created_by FROM places WHERE id = ${id}`;
       await tx`UPDATE places SET ${tx(patch)}, updated_at = now() WHERE id = ${id}`;
+      if (byAdmin) {
+        const changes = Object.fromEntries(Object.entries(patch).filter(([k, v]) => before[k] !== v).map(([k, v]) => [k, { from: before[k], to: v }]));
+        if (Object.keys(changes).length) {
+          await audit(user, "place.edit", { type: "place", id, label: String(before.name) }, { changes, owner: before.createdBy }, tx as unknown as Sql);
+        }
+      }
     });
   }
   const updated = await getPlace(id, user.id);
@@ -163,9 +174,11 @@ api.patch("/places/:id", requireCollaborator, async (c) => {
 
 api.delete("/places/:id", requireCollaborator, async (c) => {
   const id = c.req.param("id");
-  await assertCanEdit(id, c.get("user"));
-  const [gone] = await sql<{ name: string }[]>`DELETE FROM places WHERE id = ${id} RETURNING name`;
-  if (gone) await publish(c.get("user"), { kind: "place", action: "deleted", placeId: id, name: gone.name });
+  const user = c.get("user");
+  const { byAdmin } = await assertCanEdit(id, user);
+  // Logged either way: it takes everyone's reviews with it.
+  const name = await removePlace(user, id, byAdmin ? "place.remove" : "place.delete", "");
+  if (name) await publish(user, { kind: "place", action: "deleted", placeId: id, name });
   return c.json({ ok: true });
 });
 
@@ -427,82 +440,4 @@ api.get("/updates", async (c) => {
   return c.json(await updateStatus(refresh));
 });
 
-// --- Admin ---
-
-/** With OIDC_ADMIN_GROUPS set, admin rights follow the provider's groups (see auth.ts), not this page. */
-const GROUP_MANAGED = "Admins come from your identity provider's groups: add or remove them there.";
-const groupManaged = () => !!oidc && oidc.adminGroups.length > 0;
-
-const admin = new Hono<AppEnv>();
-admin.use("*", requireAdmin);
-
-admin.get("/users", async (c) =>
-  c.json(
-    await sql`
-      SELECT u.id, u.name, u.email, u.role, u.private_profile, (u.oidc_sub IS NOT NULL) AS sso_linked, u.created_at, u.last_seen_at,
-             (SELECT count(*)::int FROM places p WHERE p.created_by = u.id) AS places,
-             (SELECT count(*)::int FROM reviews r WHERE r.user_id = u.id) AS reviews
-      FROM users u ORDER BY u.created_at`,
-  ),
-);
-
-admin.post("/users", async (c) => {
-  const b = await body(c);
-  const id = str(b.username, 63);
-  const email = str(b.email, 255).toLowerCase() || null;
-  if (!USERNAME.test(id)) throw bad("Usernames use letters, numbers, dots, dashes and underscores.");
-  const [taken] = await sql`SELECT 1 FROM users WHERE lower(id) = lower(${id}) OR (${email}::text IS NOT NULL AND lower(email) = ${email})`;
-  if (taken) throw new HttpError(409, "That username or email is taken");
-  const role = b.role === undefined ? "collaborator" : b.role;
-  if (!isRole(role)) throw bad("Pick a role: viewer, collaborator or admin");
-  if (role === "admin" && groupManaged()) throw bad(GROUP_MANAGED);
-  await sql`INSERT INTO users (id, name, email, role) VALUES (${id}, ${str(b.name, 100)}, ${email}, ${role})`;
-  return c.json({ ok: true }, 201);
-});
-
-admin.patch("/users/:id", async (c) => {
-  const b = await body(c);
-  const id = c.req.param("id");
-  if (b.role !== undefined) {
-    if (!isRole(b.role)) throw bad("Pick a role: viewer, collaborator or admin");
-    if (id === c.get("user").id) throw bad("You can't change your own role");
-    const target = await getUser(id);
-    if (!target) throw new HttpError(404, "This user doesn't exist anymore");
-    if ((b.role === "admin" || target.role === "admin") && b.role !== target.role && groupManaged()) throw bad(GROUP_MANAGED);
-    await sql`UPDATE users SET role = ${b.role} WHERE id = ${id}`;
-  }
-  // Private profile: the others see neither their name nor their profile page.
-  if (b.privateProfile !== undefined) {
-    if (typeof b.privateProfile !== "boolean") throw bad();
-    const [done] = await sql`UPDATE users SET private_profile = ${b.privateProfile} WHERE id = ${id} RETURNING 1`;
-    if (!done) throw new HttpError(404, "This user doesn't exist anymore");
-  }
-  if (b.signOut === true) await signOutEverywhere(id);
-  return c.json({ ok: true });
-});
-
-admin.delete("/users/:id", async (c) => {
-  const id = c.req.param("id");
-  if (id === c.get("user").id) throw bad("Delete your own account from your profile");
-  await sql`DELETE FROM users WHERE id = ${id}`;
-  return c.json({ ok: true });
-});
-
-/** The anonymous public page (/public): on or off. */
-admin.put("/public-page", async (c) => {
-  const b = await body(c);
-  if (typeof b.enabled !== "boolean") throw bad();
-  await setPublicPage(b.enabled);
-  return c.json({ enabled: b.enabled });
-});
-
-/** The public assistant (MCP, no token): on or off. It only answers while the public page is on too. */
-admin.put("/public-mcp", async (c) => {
-  const b = await body(c);
-  if (typeof b.enabled !== "boolean") throw bad();
-  await setPublicMcp(b.enabled);
-  return c.json({ enabled: b.enabled });
-});
-
-api.route("/admin", admin);
-
+api.route("/admin", adminRoutes);

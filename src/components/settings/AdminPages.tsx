@@ -5,7 +5,7 @@ import { invalidate, useApi } from "../../lib/hooks";
 import { useSettings } from "../../lib/settings";
 import type { UpdateCheck } from "../../lib/updates";
 import { ConfirmDialog, CopyButton, Dialog, Dropdown, useToast } from "../common";
-import { Check, ExternalLink, Eye, EyeOff, Lock, MoreHorizontal, Plus } from "../icons";
+import { Ban, Check, Clock, ExternalLink, Eye, EyeOff, Lock, MoreHorizontal, Plus, Star } from "../icons";
 import { PageHeader, Row, Switch } from "./common";
 
 /** The anonymous public page (/public): ratings without comments or names, for anyone. */
@@ -54,7 +54,62 @@ export function PublicPageSettings() {
   );
 }
 
-export function UsersPage() {
+/** Asks why before a moderation action; the reason goes in the activity log. */
+export function ReasonDialog({
+  title,
+  text,
+  action,
+  onConfirm,
+  onClose,
+}: {
+  title: string;
+  text: string;
+  action: string;
+  onConfirm: (reason: string) => Promise<void>;
+  onClose: () => void;
+}) {
+  const { t } = useSettings();
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Dialog title={title} onClose={onClose}>
+      <p className="dialog-text">{text}</p>
+      <form
+        className="dialog-form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          setError(null);
+          try {
+            await onConfirm(reason.trim());
+            onClose();
+          } catch (err) {
+            setError((err as Error).message);
+            setBusy(false);
+          }
+        }}
+      >
+        <label className="field">
+          {t("reason")}
+          <textarea className="text-field" rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("reasonPlaceholder")} autoFocus />
+        </label>
+        {error && <p className="error-text">{error}</p>}
+        <div className="dialog-actions">
+          <button type="button" className="text-button" onClick={onClose}>
+            {t("cancel")}
+          </button>
+          <button className="primary-button danger" disabled={busy}>
+            {action}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** Everyone's account. On the moderation page, `onReviews` and `onHistory` jump to their reviews and their entries in the log. */
+export function UsersPage({ onReviews, onHistory }: { onReviews?: (id: string) => void; onHistory?: (id: string) => void } = {}) {
   const { t, f } = useSettings();
   const { me, server } = useApp();
   const toast = useToast();
@@ -63,6 +118,7 @@ export function UsersPage() {
   const users = useApi<AdminUser[]>("/app/admin/users");
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<AdminUser | null>(null);
+  const [suspending, setSuspending] = useState<AdminUser | null>(null);
   const reload = () => {
     invalidate("/app/admin/users");
     users.reload();
@@ -99,14 +155,48 @@ export function UsersPage() {
                       <Lock size={11} /> {t("privateProfile")}
                     </span>
                   )}
+                  {u.suspendedAt && (
+                    <span className="badge bad" title={t("suspendedHint")}>
+                      <Ban size={11} /> {t("suspended")}
+                    </span>
+                  )}
                 </span>
                 <span className="small muted">
                   {u.email ?? "—"} · {u.lastSeenAt ? t("lastSeen", { when: f.relative(u.lastSeenAt, t) }) : t("neverSeen")} · {t("userStats", { places: u.places, reviews: u.reviews })}
                 </span>
+                {u.suspendedAt && (
+                  <span className="small muted">
+                    {t("suspendedSince", { when: f.relative(u.suspendedAt, t) })}
+                    {u.suspendedReason && <> · {u.suspendedReason}</>}
+                  </span>
+                )}
               </div>
               <Dropdown button={(_, toggle) => <button className="icon-button small" aria-label="More" onClick={toggle}><MoreHorizontal size={14} /></button>}>
                 {(close) => (
                   <>
+                    {onReviews && u.reviews > 0 && (
+                      <button
+                        onClick={() => {
+                          close();
+                          onReviews(u.id);
+                        }}
+                      >
+                        {t("seeReviews")}
+                        <Star size={14} />
+                      </button>
+                    )}
+                    {onHistory && (
+                      <button
+                        onClick={() => {
+                          close();
+                          onHistory(u.id);
+                        }}
+                      >
+                        {t("seeHistory")}
+                        <Clock size={14} />
+                      </button>
+                    )}
+                    {(onReviews || onHistory) && <div className="menu-separator" />}
                     <button
                       title={t("privateProfileHint")}
                       onClick={() => {
@@ -145,6 +235,28 @@ export function UsersPage() {
                       >
                         {t("signOutEverywhere")}
                       </button>
+                      {u.suspendedAt ? (
+                        <button
+                          onClick={() => {
+                            close();
+                            void patch(u.id, { suspended: false });
+                          }}
+                        >
+                          {t("unsuspend")}
+                        </button>
+                      ) : (
+                        <button
+                          className="danger"
+                          title={t("suspendedHint")}
+                          onClick={() => {
+                            close();
+                            setSuspending(u);
+                          }}
+                        >
+                          {t("suspend")}
+                          <Ban size={14} />
+                        </button>
+                      )}
                       <div className="menu-separator" />
                       <button
                         className="danger"
@@ -168,6 +280,19 @@ export function UsersPage() {
           {t("newUser")}
         </button>
       </section>
+      {suspending && (
+        <ReasonDialog
+          title={t("suspendUser", { name: suspending.name || suspending.id })}
+          text={t("suspendConfirm")}
+          action={t("suspend")}
+          onConfirm={async (reason) => {
+            await api(`/app/admin/users/${encodeURIComponent(suspending.id)}`, { method: "PATCH", body: { suspended: true, reason } });
+            reload();
+            toast(t("userSuspended"));
+          }}
+          onClose={() => setSuspending(null)}
+        />
+      )}
       {creating && <NewUserDialog onClose={() => setCreating(false)} onCreated={reload} />}
       {deleting && (
         <ConfirmDialog

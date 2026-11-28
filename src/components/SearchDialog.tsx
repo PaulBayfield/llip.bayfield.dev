@@ -9,7 +9,7 @@ import { useSettings } from "../lib/settings";
 import type { StringKey } from "../lib/i18n";
 import { CATEGORIES, CategoryBadge, CategoryIcon, categoryLabel } from "./categories";
 import { SEASONS, SeasonIcon, seasonLabel } from "./seasons";
-import { Bookmark, Gear, MapIcon, MapPin, Plus, Search } from "./icons";
+import { Bookmark, Clock, Gear, MapIcon, MapPin, Plus, Search, Shield, Users } from "./icons";
 
 interface Result {
   key: string;
@@ -75,6 +75,13 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
     const pages: [StringKey, ReactNode, () => void][] = [
       ["map", <MapIcon size={16} />, () => navigate({ name: "map" })],
       ["toDo", <Bookmark size={16} />, () => navigate({ name: "saved" }, {})],
+      ...(me.role === "admin"
+        ? ([
+            ["moderation", <Shield size={16} />, () => navigate({ name: "admin" }, {})],
+            ["users", <Users size={16} />, () => navigate({ name: "admin" }, { tab: "users" })],
+            ["activityLog", <Clock size={16} />, () => navigate({ name: "admin" }, { tab: "log" })],
+          ] as [StringKey, ReactNode, () => void][])
+        : []),
     ];
     if (q) for (const [label, icon, run] of pages) if (keep(t(label))) out.push({ key: `page:${label}`, section: "pages", title: t(label), icon, run: done(run) });
     for (const p of matching.slice(0, q ? 20 : 8)) {

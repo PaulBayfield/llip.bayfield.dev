@@ -1179,3 +1179,142 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+/* ---------- Moderation (/admin) ---------- */
+
+.admin-page {
+  max-width: 880px;
+  gap: 16px;
+}
+.admin-filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.admin-search {
+  flex: 1;
+  min-width: 200px;
+}
+.admin-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 2px 0 8px;
+  border-radius: 13px;
+  background: var(--hover);
+  font-size: 12px;
+}
+.admin-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+}
+.admin-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.admin-row:last-child {
+  border-bottom: 0;
+}
+.admin-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.admin-row-main .small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.admin-row-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.admin-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-link.muted {
+  font-weight: inherit;
+  color: var(--text-muted);
+}
+.admin-link:hover {
+  text-decoration: underline;
+}
+.admin-ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-comment {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+.admin-more {
+  align-self: center;
+}
+.admin-log-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--hover);
+  color: var(--text-muted);
+}
+.admin-log-icon.bad {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+.admin-log-text {
+  overflow-wrap: anywhere;
+}
+.admin-snapshot {
+  margin-top: 6px;
+  padding: 6px 10px;
+  border-left: 2px solid var(--border-strong);
+  background: var(--bg-subtle);
+  border-radius: 0 6px 6px 0;
+}
+.admin-snapshot summary {
+  cursor: pointer;
+}
+.admin-snapshot-review {
+  padding-top: 6px;
+}
+.admin-snapshot-review .small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 760px) {
+  .admin-page .segmented {
+    overflow-x: auto;
+    max-width: 100%;
+  }
+}

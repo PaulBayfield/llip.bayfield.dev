@@ -440,6 +440,8 @@ input:disabled {
 .badge {
   display: inline-flex;
   align-items: center;
+  /* Between an icon and its text: inline-flex drops the space in between. */
+  gap: 3px;
   height: 18px;
   padding: 0 6px;
   border-radius: 4px;
@@ -452,6 +454,10 @@ input:disabled {
 .badge.good {
   background: color-mix(in srgb, var(--success) 16%, transparent);
   color: var(--success);
+}
+.badge.bad {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
 }
 
 .toast {

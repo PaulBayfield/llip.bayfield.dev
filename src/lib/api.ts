@@ -174,7 +174,7 @@ export interface UpdateStatus {
 }
 
 export interface ServerInfo {
-  /** `adminGroups`: admin rights follow the provider's groups (OIDC_ADMIN_GROUPS), not Settings → Users. */
+  /** `adminGroups`: admin rights follow the provider's groups (OIDC_ADMIN_GROUPS), not Moderation → Users. */
   oidc: { name: string; adminGroups: boolean } | null;
   /** Which address search answers (Google falls back to Photon); null: none. */
   geocoder: "google" | "photon" | null;
@@ -204,8 +204,93 @@ export interface AdminUser {
   ssoLinked: boolean;
   createdAt: string;
   lastSeenAt: string | null;
+  /** Can't sign in; their places and reviews stay. */
+  suspendedAt: string | null;
+  suspendedReason: string;
   places: number;
   reviews: number;
+}
+
+/** A page of an admin feed: `more` when there is another. */
+export interface Paged<T> {
+  items: T[];
+  more: boolean;
+}
+
+/** GET /app/admin/reviews: everyone's reviews, private profiles by name. */
+export interface AdminReview {
+  placeId: string;
+  placeName: string;
+  category: Category;
+  userId: string;
+  userName: string;
+  privateProfile: boolean;
+  suspended: boolean;
+  rating: number;
+  comment: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** GET /app/admin/places. */
+export interface AdminPlace {
+  id: string;
+  name: string;
+  category: Category;
+  address: string;
+  url: string;
+  restricted: boolean;
+  season: Season | null;
+  createdAt: string;
+  updatedAt: string;
+  /** Null once its author deleted their account. */
+  createdBy: string | null;
+  createdByName: string | null;
+  reviewCount: number;
+  rating: number | null;
+}
+
+/** What the activity log records. Same list in server/src/audit.ts. */
+export const AUDIT_ACTIONS = [
+  "user.create",
+  "user.role",
+  "user.private",
+  "user.signout",
+  "user.suspend",
+  "user.unsuspend",
+  "user.delete",
+  "review.remove",
+  "review.comment_remove",
+  "place.edit",
+  "place.remove",
+  "place.delete",
+  "setting.public_page",
+  "setting.public_mcp",
+] as const;
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+/** GET /app/admin/audit: an entry of the activity log. Removed content is in `details.snapshot`. */
+export interface AuditEntry {
+  id: string;
+  at: string;
+  actorId: string;
+  actorName: string;
+  action: AuditAction;
+  targetType: "user" | "review" | "place" | "setting";
+  targetId: string;
+  targetLabel: string;
+  details: {
+    reason?: string;
+    from?: string;
+    to?: string;
+    private?: boolean;
+    enabled?: boolean;
+    role?: Role;
+    owner?: string | null;
+    changes?: Record<string, { from: unknown; to: unknown }>;
+    /** What was removed: a review, a comment, a place with its reviews, an account with its reviews. */
+    snapshot?: { comment?: string; rating?: number; address?: string; reviews?: { userName?: string; placeName?: string; rating: number; comment: string }[]; places?: number; saves?: number };
+  };
 }
 
 /** GET /app/profiles/:id/places: everything someone rated, newest first (their profile page). */

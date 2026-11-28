@@ -11,6 +11,7 @@ import { SettingsDialog } from "./components/SettingsDialog";
 import { SearchDialog } from "./components/SearchDialog";
 import { UserProfileDialog } from "./components/UserProfileDialog";
 import { SavedPage } from "./components/SavedPage";
+import { AdminPage } from "./components/AdminPage";
 import { PublicPage } from "./components/PublicPage";
 import { Toolbar } from "./components/Toolbar";
 import { MapView } from "./components/MapView";
@@ -342,7 +343,7 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const title = r.name === "saved" ? t("toDo") : category ? t(categoryLabel(category)) : season ? t(seasonLabel(season)) : list === "mine" ? t("myPlaces") : list === "unrated" ? t("toTry") : list === "top" ? t("topRated") : t("map");
+  const title = r.name === "saved" ? t("toDo") : r.name === "admin" ? t("moderation") : category ? t(categoryLabel(category)) : season ? t(seasonLabel(season)) : list === "mine" ? t("myPlaces") : list === "unrated" ? t("toTry") : list === "top" ? t("topRated") : t("map");
 
   return (
     <AppContext.Provider value={value}>
@@ -368,6 +369,7 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
             />
             {draft && draft.lat === null && <div className="map-hint">{t("pickOnMap")}</div>}
             {r.name === "saved" && <SavedPage />}
+            {r.name === "admin" && me.role === "admin" && <AdminPage />}
             {menu && <MapMenu at={menu} onClose={() => setMenu(null)} onAdd={() => startDraft({ lat: menu.lat, lng: menu.lng })} onReverse={moveDraft} />}
           </div>
         </main>

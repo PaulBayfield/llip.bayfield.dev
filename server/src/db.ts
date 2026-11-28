@@ -129,6 +129,27 @@ const MIGRATIONS: string[] = [
   /* 9: private profiles, set by an admin: the others see neither the person's name nor their profile page */ `
   ALTER TABLE users ADD COLUMN private_profile boolean NOT NULL DEFAULT false;
   `,
+  /* 10: moderation. Suspended accounts can't sign in but keep their places and reviews; the activity log (see audit.ts). */ `
+  ALTER TABLE users ADD COLUMN suspended_at timestamptz;
+  ALTER TABLE users ADD COLUMN suspended_reason text NOT NULL DEFAULT '';
+
+  -- No foreign keys: the log keeps the actor's and target's names after their accounts are gone.
+  CREATE TABLE audit_log (
+    id bigserial PRIMARY KEY,
+    at timestamptz NOT NULL DEFAULT now(),
+    actor_id text NOT NULL,
+    actor_name text NOT NULL DEFAULT '',
+    action text NOT NULL,
+    target_type text NOT NULL,
+    target_id text NOT NULL,
+    target_label text NOT NULL DEFAULT '',
+    details jsonb NOT NULL DEFAULT '{}'
+  );
+  CREATE INDEX audit_log_at ON audit_log(at DESC);
+  CREATE INDEX audit_log_target ON audit_log(target_type, target_id);
+
+  CREATE INDEX reviews_updated ON reviews(updated_at DESC);
+  `,
 ];
 
 export async function migrate() {

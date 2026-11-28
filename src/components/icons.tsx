@@ -251,6 +251,7 @@ export const Lock = (p: P) => (
   </Icon>
 );
 export const Minus = (p: P) => <Icon {...p}><path d="M5 12h14" /></Icon>;
+export const Ban = (p: P) => <Icon {...p}><circle cx="12" cy="12" r="10" /><path d="m4.9 4.9 14.2 14.2" /></Icon>;
 export const Navigation = (p: P) => <Icon {...p}><polygon points="3 11 22 2 13 21 11 13 3 11" /></Icon>;
 export const Compass = (p: P) => <Icon {...p}><polygon points="12 2 19 21 12 17 5 21 12 2" /></Icon>;
 export const Locate = (p: P) => (
