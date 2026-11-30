@@ -7,7 +7,8 @@ import { createHash } from "node:crypto";
 import { Hono, type Context, type MiddlewareHandler, type Next } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { sql } from "./db.ts";
-import { DEV_LOGIN_USER, PUBLIC_URL, SECURE_COOKIES, SESSION_IDLE_DAYS, oidc } from "./config.ts";
+import { DEV_LOGIN_USER, PUBLIC_URL, SECURE_COOKIES, SESSION_MAX_DAYS, oidc } from "./config.ts";
+import { preferredDays, sessionExpiry } from "./sessions.ts";
 import { randomToken, sha256 } from "./crypto.ts";
 import { HttpError, clientIp, str } from "./http.ts";
 import { publicPageEnabled } from "./public.ts";
@@ -18,28 +19,30 @@ export interface Session {
   id: string;
   userId: string;
   method: string;
+  createdAt: Date;
+  idleDays: number;
 }
 
 export type AppEnv = { Variables: { user: User; session: Session } };
 
 const COOKIE = SECURE_COOKIES ? "__Host-llip" : "llip";
-const DAY = 24 * 60 * 60_000;
 
 // --- Sessions ---
 
 async function startSession(c: Context, user: User, method: string) {
   const token = randomToken();
-  const expires = new Date(Date.now() + SESSION_IDLE_DAYS * DAY);
+  const idleDays = preferredDays(c);
+  const expires = sessionExpiry(Date.now(), idleDays);
   await sql`
-    INSERT INTO sessions (id, user_id, method, user_agent, ip, expires_at)
-    VALUES (${sha256(token)}, ${user.id}, ${method}, ${str(c.req.header("User-Agent"), 300)}, ${clientIp(c)}, ${expires})`;
+    INSERT INTO sessions (id, user_id, method, user_agent, ip, idle_days, expires_at)
+    VALUES (${sha256(token)}, ${user.id}, ${method}, ${str(c.req.header("User-Agent"), 300)}, ${clientIp(c)}, ${idleDays}, ${expires})`;
   setCookie(c, COOKIE, token, {
     httpOnly: true,
     secure: SECURE_COOKIES,
     sameSite: "Lax",
     path: "/",
-    // The cookie outlives idle expiry; the database decides when it's dead.
-    maxAge: 400 * 24 * 60 * 60,
+    // The cookie lasts as long as a session can; the database decides when it ends.
+    maxAge: SESSION_MAX_DAYS * 24 * 60 * 60,
   });
   await sql`UPDATE users SET last_seen_at = now() WHERE id = ${user.id}`;
 }
@@ -48,13 +51,14 @@ async function currentSession(c: Context): Promise<(Session & { user: User }) | 
   const token = getCookie(c, COOKIE);
   if (!token) return null;
   const [s] = await sql<(Session & { expiresAt: Date; lastSeenAt: Date })[]>`
-    SELECT id, user_id, method, expires_at, last_seen_at FROM sessions WHERE id = ${sha256(token)}`;
-  if (!s || s.expiresAt < new Date()) return null;
+    SELECT id, user_id, method, idle_days, created_at, expires_at, last_seen_at FROM sessions WHERE id = ${sha256(token)}`;
+  // The maximum age also covers sessions opened before it existed (or before it was lowered).
+  if (!s || s.expiresAt < new Date() || sessionExpiry(s.createdAt.getTime(), s.idleDays) < new Date()) return null;
   const user = await getUser(s.userId);
   if (!user || user.suspendedAt) return null;
   // Slide the idle expiry, at most once a minute per session.
   if (Date.now() - s.lastSeenAt.getTime() > 60_000) {
-    const expires = new Date(Date.now() + SESSION_IDLE_DAYS * DAY);
+    const expires = sessionExpiry(s.createdAt.getTime(), s.idleDays);
     await sql`UPDATE sessions SET last_seen_at = now(), expires_at = ${expires}, ip = ${clientIp(c)} WHERE id = ${s.id}`;
     await sql`UPDATE users SET last_seen_at = now() WHERE id = ${user.id}`;
   }

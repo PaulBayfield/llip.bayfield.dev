@@ -251,6 +251,9 @@ const MIGRATIONS: string[] = [
   INSERT INTO transit_networks (id, title, url) VALUES
     ('63b4c3d200fbf8e5ed9dde9a', 'Réseau urbain Grand Reims Mobilités', 'https://transport.data.gouv.fr/resources/80594/download');
   `,
+  /* each device picks how long it stays signed in without activity */ `
+  ALTER TABLE sessions ADD COLUMN idle_days integer NOT NULL DEFAULT 30;
+  `,
 ];
 
 export async function migrate() {
