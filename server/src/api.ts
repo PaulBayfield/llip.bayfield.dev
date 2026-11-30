@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { sql, CATEGORIES, SEASONS, type Category, type Season, type Sql } from "./db.ts";
 import { SESSION_MAX_DAYS, APP_VERSION, UPDATE_CHECK, oidc } from "./config.ts";
-import { requireCollaborator, requireUser, signOutEverywhere, type AppEnv } from "./auth.ts";
+import { requireCollaborator, requireUser, type AppEnv } from "./auth.ts";
 import { DURATIONS, TOO_RECENT, canRevoke, isDuration, rememberDays, sessionExpiry } from "./sessions.ts";
 import { randomToken, sha256 } from "./crypto.ts";
 import { TOKEN_PREFIX } from "./mcp.ts";
@@ -410,19 +410,35 @@ api.get("/sessions", async (c) => {
     WHERE user_id = ${c.get("user").id} AND expires_at > now()
     ORDER BY last_seen_at DESC`;
   // The id is the token's hash; hash it again so the page never sees anything a cookie could be checked against.
-  return c.json(rows.map((r) => ({ ...r, id: sha256(r.id).slice(0, 24), current: r.id === current })));
+  return c.json(rows.map((r) => ({ ...r, id: sha256(r.id).slice(0, 24), current: r.id === current, revocable: r.id !== current && canRevoke(c.get("session").createdAt.getTime(), r.createdAt.getTime()) })));
+});
+
+/** How long this device stays signed in without activity. */
+api.get("/session-duration", (c) => c.json({ days: c.get("session").idleDays, choices: DURATIONS, maxDays: SESSION_MAX_DAYS }));
+
+api.patch("/session-duration", async (c) => {
+  const { days } = await body(c);
+  if (!isDuration(days)) throw bad("Pick one of the offered durations");
+  const s = c.get("session");
+  await sql`UPDATE sessions SET idle_days = ${days}, expires_at = ${sessionExpiry(s.createdAt.getTime(), days)} WHERE id = ${s.id}`;
+  rememberDays(c, days);
+  return c.json({ ok: true });
 });
 
 api.delete("/sessions/:id", async (c) => {
   const user = c.get("user");
   const rows = await sql<{ id: string; createdAt: Date }[]>`SELECT id, created_at FROM sessions WHERE user_id = ${user.id}`;
   const target = rows.find((r) => sha256(r.id).slice(0, 24) === c.req.param("id"));
+  if (target && !canRevoke(c.get("session").createdAt.getTime(), target.createdAt.getTime())) throw new HttpError(403, TOO_RECENT);
   if (target) await sql`DELETE FROM sessions WHERE id = ${target.id}`;
   return c.json({ ok: true });
 });
 
 api.post("/sessions/revoke-others", async (c) => {
-  await signOutEverywhere(c.get("user").id, c.get("session").id);
+  const { id, createdAt } = c.get("session");
+  // Only the sessions this one may sign out (see canRevoke).
+  const rows = await sql<{ id: string; createdAt: Date }[]>`SELECT id, created_at FROM sessions WHERE user_id = ${c.get("user").id} AND id <> ${id}`;
+  for (const r of rows) if (canRevoke(createdAt.getTime(), r.createdAt.getTime())) await sql`DELETE FROM sessions WHERE id = ${r.id}`;
   return c.json({ ok: true });
 });
 
