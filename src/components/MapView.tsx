@@ -23,9 +23,40 @@ type Layer = "map" | "satellite";
 const LAYERS: Layer[] = ["map", "satellite"];
 
 /**
- * Satellite: EOX Sentinel-2 cloudless (free, no key, CC BY-NC-SA 4.0: fine for this non-commercial app) under the
- * labels of CARTO's dark vector style (its raster label tiles are watermarked without a key, the vector ones aren't).
- * The imagery is 10 m, so past zoom 14 MapLibre just enlarges it. Built once, from the dark style.
+ * France, where IGN's open data (aerial photographs, BD TOPO buildings) exists: its tiles answer 404 elsewhere, and the
+ * bounds keep most of those requests from being made. The outline is coarse; it only picks which buildings to draw.
+ */
+const FRANCE_BOUNDS: [number, number, number, number] = [-5.3, 41.3, 9.6, 51.1];
+const FRANCE: [number, number][][] = [
+  [
+    [-1.8, 43.4], [-1.4, 43.0], [0.7, 42.8], [3.2, 42.4], [3.2, 43.2], [4.6, 43.4], [6.2, 43.0], [7.5, 43.8], [7.0, 44.2],
+    [6.9, 44.9], [7.0, 45.9], [6.1, 46.2], [6.1, 46.6], [7.0, 47.5], [7.6, 47.6], [8.2, 49.0], [6.4, 49.5], [5.8, 49.55],
+    [4.8, 50.1], [4.2, 49.95], [2.5, 51.1], [1.6, 50.9], [1.4, 50.1], [0.1, 49.7], [-1.3, 49.7], [-1.9, 48.7], [-4.8, 48.6],
+    [-4.5, 47.9], [-2.5, 47.2], [-1.2, 46.0], [-1.5, 44.6],
+  ],
+  // Corsica.
+  [[8.5, 41.3], [9.6, 41.3], [9.6, 43.05], [8.5, 43.05]],
+];
+function inFrance(lng: number, lat: number): boolean {
+  return FRANCE.some((ring) => {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i];
+      const [xj, yj] = ring[j];
+      if (yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  });
+}
+const IGN_ATTRIBUTION = '<a href="https://geoservices.ign.fr" target="_blank" rel="noreferrer">IGN</a>';
+const IGN_ORTHO =
+  "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&FORMAT=image/jpeg&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}";
+
+/**
+ * Satellite: EOX Sentinel-2 cloudless (free, no key, CC BY-NC-SA 4.0: fine for this non-commercial app), with IGN's
+ * aerial photographs over France, under the labels of CARTO's dark vector style (its raster label tiles are
+ * watermarked without a key, the vector ones aren't). Sentinel-2 is 10 m, so past zoom 14 MapLibre just enlarges it.
+ * Built once, from the dark style.
  */
 let satellite: Promise<StyleSpecification> | null = null;
 function satelliteStyle(): Promise<StyleSpecification> {
@@ -48,10 +79,20 @@ function satelliteStyle(): Promise<StyleSpecification> {
           attribution:
             '<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by <a href="https://eox.at">EOX IT Services GmbH</a> (contains modified Copernicus Sentinel data 2024)',
         },
+        // In France, IGN's aerial photographs (20 cm, open licence) over the Sentinel-2 mosaic, as on champagne.bayfield.dev.
+        ortho: {
+          type: "raster",
+          tiles: [IGN_ORTHO],
+          tileSize: 256,
+          maxzoom: 19,
+          bounds: FRANCE_BOUNDS,
+          attribution: IGN_ATTRIBUTION,
+        },
       },
       layers: [
         { id: "imagery-background", type: "background", paint: { "background-color": "#0b0f14" } },
         { id: "imagery", type: "raster", source: "imagery" },
+        { id: "ortho", type: "raster", source: "ortho", paint: { "raster-fade-duration": 150 } },
         // The dark style's muted grey labels, made white with a dark halo to read on photos.
         ...dark.layers
           .filter((l) => l.type === "symbol")
@@ -65,6 +106,27 @@ function satelliteStyle(): Promise<StyleSpecification> {
   satellite = built;
   return built;
 }
+/**
+ * 3D: tilting the map by hand (right-click drag, Ctrl+drag, two fingers) past TILT_3D degrees raises the terrain and
+ * the buildings; bringing it back under FLAT lays them down again. Elevation is AWS's open Terrain Tiles (worldwide,
+ * no key), buildings are the base map's own (CARTO's OpenStreetMap tiles, with their heights).
+ */
+const TILT_3D = 10;
+const FLAT = 3;
+/** The relief twice as high as it is, as on ChampAtlas: the slopes read at a glance. */
+const EXAGGERATION = 2;
+const DEM = {
+  type: "raster-dem" as const,
+  tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
+  encoding: "terrarium" as const,
+  tileSize: 256,
+  maxzoom: 15,
+  attribution: '<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Terrain Tiles</a>',
+};
+/** A building's height when OpenStreetMap doesn't give one: about two storeys. */
+const BUILDING_HEIGHT = 6;
+/** The coarsest tile zoom, toward the horizon, where IGN's buildings are still drawn (see install3d). */
+const BUILDINGS_FAR = 12;
 const FONT = ["Montserrat SemiBold", "Open Sans Bold", "Noto Sans Regular"];
 const ACCENT = "#e2704a";
 const VIEW_KEY = "llip.view";
@@ -164,13 +226,15 @@ export function MapView({ places, selected, onSelect, draft, onDraftMove, onCont
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<maplibregl.Map | null>(null);
   const [bearing, setBearing] = useState(0);
+  const [pitch, setPitch] = useState(0);
+  const [threeD, setThreeD] = useState(false);
   const [locating, setLocating] = useState(false);
   const [layer, setLayer] = useState<Layer>(savedLayer);
   // Imagery is dark whatever the theme, so the places are drawn as on the dark map.
   const darkLook = dark || layer === "satellite";
   // The handlers below are attached once; they read the latest props through this.
-  const latest = useRef({ places, selected, onSelect, draft, onDraftMove, onContextMenu, closeOnEmptyClick, globe: settings.globe, dark: darkLook, transit });
-  latest.current = { places, selected, onSelect, draft, onDraftMove, onContextMenu, closeOnEmptyClick, globe: settings.globe, dark: darkLook, transit };
+  const latest = useRef({ places, selected, onSelect, draft, onDraftMove, onContextMenu, closeOnEmptyClick, globe: settings.globe, dark: darkLook, photo: layer === "satellite", transit, threeD });
+  latest.current = { places, selected, onSelect, draft, onDraftMove, onContextMenu, closeOnEmptyClick, globe: settings.globe, dark: darkLook, photo: layer === "satellite", transit, threeD };
 
   // --- Create the map once ---
   useEffect(() => {
@@ -183,9 +247,10 @@ export function MapView({ places, selected, onSelect, draft, onDraftMove, onCont
       zoom: view.zoom,
       attributionControl: { compact: true },
       renderWorldCopies: false,
-      maxPitch: 60,
+      maxPitch: 75,
     });
 
+    if (import.meta.env.DEV) (window as unknown as { __map: maplibregl.Map }).__map = m;
     // Every style (first load, theme change) gets the places layers again.
     m.on("style.load", () => install(m));
     m.setMissingStyleImageResolver(async (id) => {
@@ -206,6 +271,28 @@ export function MapView({ places, selected, onSelect, draft, onDraftMove, onCont
       }, 400);
     });
     m.on("rotate", () => setBearing(m.getBearing()));
+    // Tilted past a few degrees: 3D, the drag carrying on. Back down flat (by hand or the north button): 2D again.
+    m.on("pitch", () => {
+      setPitch(m.getPitch());
+      if (!latest.current.threeD && m.getPitch() >= TILT_3D) setThreeD(true);
+    });
+    m.on("pitchend", () => {
+      if (latest.current.threeD && m.getPitch() <= FLAT) setThreeD(false);
+    });
+    // Crossing into or out of France swaps IGN's buildings for OpenStreetMap's.
+    let wasFrance: boolean | null = null;
+    m.on("moveend", () => {
+      if (!latest.current.threeD) return;
+      const c = m.getCenter();
+      const now = inFrance(c.lng, c.lat);
+      if (now === wasFrance) return;
+      wasFrance = now;
+      try {
+        apply3d(m);
+      } catch {
+        // The style is changing: "style.load" applies it.
+      }
+    });
 
     m.on("click", "clusters", async (e) => {
       const feature = e.features?.[0];
@@ -298,14 +385,7 @@ export function MapView({ places, selected, onSelect, draft, onDraftMove, onCont
   function install(m: maplibregl.Map) {
     const { globe, dark } = latest.current;
     m.setProjection({ type: globe ? "globe" : "mercator" });
-    if (globe) {
-      // A soft atmosphere around the globe, fading out as you zoom in.
-      m.setSky({
-        "sky-color": dark ? "#0d1117" : "#dbe7f3",
-        "horizon-color": dark ? "#1b2330" : "#f4f8fc",
-        "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 5, 1, 7, 0],
-      });
-    }
+    install3d(m);
     void icons.then((list) => {
       for (const [c, img] of list) if (!m.hasImage(`cat-${c}`)) m.addImage(`cat-${c}`, img, { pixelRatio: 2 });
     });
@@ -377,6 +457,120 @@ export function MapView({ places, selected, onSelect, draft, onDraftMove, onCont
       },
       paint: { "text-color": dark ? "#e6e6e6" : "#24292f", "text-halo-color": ring, "text-halo-width": 1.5 },
     });
+  }
+
+  /** The relief and the buildings (hidden until the map is tilted), under the base map's labels. */
+  function install3d(m: maplibregl.Map) {
+    const { dark, photo } = latest.current;
+    // Buildings: dark on the night map; light, as on ChampAtlas, over the (dark) photographs.
+    const night = dark && !photo;
+    if (!m.getSource("terrain")) {
+      // Terrain and shading each want their own source (they use different levels of detail).
+      m.addSource("terrain", DEM);
+      m.addSource("terrain-shade", DEM);
+      const labels = m.getStyle().layers.find((l) => l.type === "symbol")?.id;
+      m.addLayer(
+        {
+          id: "hillshade",
+          type: "hillshade",
+          source: "terrain-shade",
+          layout: { visibility: "none" },
+          paint: { "hillshade-exaggeration": 0.3, "hillshade-shadow-color": dark ? "#000000" : "#4a5260", "hillshade-highlight-color": dark ? "#2a2f38" : "#ffffff" },
+        },
+        labels,
+      );
+      // The base map's buildings (absent from the satellite style's labels-only layers, but its source is there).
+      if (m.getSource("protomaps"))
+        m.addLayer(
+          {
+            id: "buildings-3d",
+            type: "fill-extrusion",
+            source: "protomaps",
+            "source-layer": "buildings",
+            minzoom: 13,
+            filter: [">=", ["coalesce", ["get", "layer"], 0], 0],
+            layout: { visibility: "none" },
+            paint: {
+              "fill-extrusion-color": night ? "#2b2f36" : "#e6ddd0",
+              // Growing out of the ground as you come closer, rather than popping up.
+              "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 13, 0, 14.5, ["coalesce", ["to-number", ["get", "height"]], BUILDING_HEIGHT]],
+              "fill-extrusion-base": ["coalesce", ["to-number", ["get", "min_height"]], 0],
+              "fill-extrusion-opacity": 0.9,
+            },
+          },
+          labels,
+        );
+      // In France, IGN's BD TOPO: every building of the land registry, with its measured height (as ChampAtlas).
+      m.addSource("bdtopo", {
+        type: "vector",
+        tiles: ["https://data.geopf.fr/tms/1.0.0/BDTOPO/{z}/{x}/{y}.pbf"],
+        minzoom: 15,
+        maxzoom: 16,
+        bounds: FRANCE_BOUNDS,
+        attribution: '<a href="https://geoservices.ign.fr" target="_blank" rel="noreferrer">IGN BD TOPO</a>',
+      });
+      // Tilted, the distance is drawn from coarser tiles, and BD TOPO only has buildings in its zoom 15 tiles: where the
+      // distance would ask for zoom 12 to 15, those are fetched all the same, so they're seen about eight times as far
+      // (ChampAtlas stops at 13.5, three times), with a bound on how many load.
+      m.setSourceTileLodParams(9.314, 5, "bdtopo");
+      const bd = m.getSource("bdtopo") as unknown as { calculateTileZoom?: (...a: number[]) => number };
+      const lod = bd.calculateTileZoom?.bind(bd);
+      if (lod)
+        bd.calculateTileZoom = (...a: number[]) => {
+          const z = lod(...a);
+          return z >= BUILDINGS_FAR && z < 15 ? 15 : z;
+        };
+      m.addLayer(
+        {
+          id: "buildings-ign",
+          type: "fill-extrusion",
+          source: "bdtopo",
+          "source-layer": "batiment",
+          minzoom: 13.5,
+          layout: { visibility: "none" },
+          paint: {
+            "fill-extrusion-height": ["coalesce", ["to-number", ["get", "hauteur"]], BUILDING_HEIGHT],
+            // Churches and castles stand out a little.
+            "fill-extrusion-color": [
+              "match",
+              ["get", "nature"],
+              ["Eglise", "Église", "Chapelle", "Château", "Monument", "Tour, donjon"],
+              night ? "#4a4136" : "#c9a27a",
+              night ? "#2b2f36" : "#e6ddd0",
+            ],
+            "fill-extrusion-opacity": 0.92,
+          },
+        },
+        labels,
+      );
+    }
+    apply3d(m);
+  }
+
+  /** Terrain, buildings and sky as 3D and the globe ask. */
+  function apply3d(m: maplibregl.Map) {
+    const { globe, dark, threeD } = latest.current;
+    m.setTerrain(threeD ? { source: "terrain", exaggeration: EXAGGERATION } : null);
+    // IGN's buildings in France, the base map's (OpenStreetMap) elsewhere: never both, they'd overlap.
+    const c = m.getCenter();
+    const france = inFrance(c.lng, c.lat);
+    const shown = { hillshade: threeD, "buildings-ign": threeD && france, "buildings-3d": threeD && !france };
+    for (const [id, on] of Object.entries(shown)) if (m.getLayer(id)) m.setLayoutProperty(id, "visibility", on ? "visible" : "none");
+    // The flat footprints stay underneath (the distance, drawn from coarser tiles, has no extruded ones); only their
+    // fake 2.5D offset roof goes, which would float beside the real walls.
+    if (m.getLayer("building-top")) m.setLayoutProperty("building-top", "visibility", threeD ? "none" : "visible");
+    // A soft atmosphere around the globe, fading out as you zoom in; tilted, a sky and some haze on the horizon.
+    if (globe || threeD)
+      m.setSky({
+        "sky-color": dark ? "#0d1117" : threeD ? "#9cc3ea" : "#dbe7f3",
+        "horizon-color": dark ? "#1b2330" : "#f4f8fc",
+        "fog-color": dark ? "#151b24" : "#eef2f6",
+        "sky-horizon-blend": 0.6,
+        "horizon-fog-blend": 0.6,
+        "fog-ground-blend": threeD ? 0.6 : 1,
+        "atmosphere-blend": globe ? ["interpolate", ["linear"], ["zoom"], 0, 1, 5, 1, 7, 0] : 0,
+      });
+    else m.setSky({});
   }
 
   /** The transport layers, under the places (added first, or below the clusters if those exist). */
@@ -530,6 +724,16 @@ export function MapView({ places, selected, onSelect, draft, onDraftMove, onCont
   }, [map, settings.globe]);
 
   useEffect(() => {
+    if (!map) return;
+    try {
+      apply3d(map);
+    } catch {
+      // The style is still loading: "style.load" applies it.
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, threeD]);
+
+  useEffect(() => {
     (map?.getSource("places") as GeoJSONSource | undefined)?.setData(toGeoJson(places));
   }, [map, places]);
 
@@ -638,7 +842,7 @@ export function MapView({ places, selected, onSelect, draft, onDraftMove, onCont
             </>
           )}
         </Dropdown>
-        {Math.abs(bearing) > 0.5 && (
+        {(Math.abs(bearing) > 0.5 || pitch > 0.5) && (
           <button className="map-control" title={t("resetNorth")} aria-label={t("resetNorth")} onClick={() => map?.easeTo({ bearing: 0, pitch: 0 })}>
             <span style={{ display: "grid", transform: `rotate(${-bearing}deg)` }}>
               <Compass />
