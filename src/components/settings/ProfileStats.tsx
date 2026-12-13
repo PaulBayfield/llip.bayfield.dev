@@ -1,8 +1,8 @@
 // Settings → Profile: your stats and taste, built by the server from your reviews (each one is a visit),
 // your comments and your to-do list. The assistant (MCP) reads the same profile.
 
+import { useApi } from "@paulbayfield/ui";
 import type { Profile } from "../../lib/api";
-import { useApi } from "../../lib/hooks";
 import { useSettings } from "../../lib/settings";
 import { CategoryIcon, categoryLabel } from "../categories";
 import { priceSymbol } from "../Price";

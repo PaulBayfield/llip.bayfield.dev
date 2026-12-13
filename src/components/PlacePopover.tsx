@@ -1,9 +1,9 @@
 // The place popup, the same as Calendar's event popover: a frosted-glass card beside the place's
 // marker on the map (following it as the map moves), a bottom sheet on phones.
 
+import { MOBILE_QUERY, useMediaQuery } from "@paulbayfield/ui";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AppContext, type MapApi } from "../lib/app";
-import { MOBILE_QUERY, useMediaQuery } from "../lib/hooks";
 
 const MARGIN = 8;
 /** Clear of the marker (13px radius plus its ring). */

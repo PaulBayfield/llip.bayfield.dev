@@ -2,17 +2,16 @@
 // without anything that needs an account. No personal lists, no "recently added", and search only
 // looks through the places already on the page (address search calls Google, for members only).
 
+import { MapIcon, MapPin, PanelLeft, ResizeHandle, Search, Star, Lock, X } from "@paulbayfield/ui";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Category, PublicPlace, Season } from "../lib/api";
 import { distance, type MapApi } from "../lib/app";
-import type { StringKey } from "../lib/i18n";
+import type { AnyKey, StringKey } from "../lib/i18n";
 import { useSettings } from "../lib/settings";
 import { CATEGORIES, CATEGORY_COLORS, CategoryBadge, CategoryIcon, categoryLabel, categoryName } from "./categories";
 import { SEASONS, SEASON_COLORS, SeasonIcon, seasonLabel } from "./seasons";
-import { MapIcon, MapPin, PanelLeft, Search, Star, Lock, X } from "./icons";
 import { inBounds } from "./PlacePanel";
 import { PRICES, PriceTag, priceLabel, priceSymbol } from "./Price";
-import { ResizeHandle } from "./Sidebar";
 import { Stars } from "./Stars";
 
 /** The public lists: everything, 4 stars and up, private places. */
@@ -255,7 +254,7 @@ export function PublicPlaceList({ places, loading, title, map, onOpen, onClose }
 
 interface Result {
   key: string;
-  section: StringKey;
+  section: AnyKey;
   title: string;
   extra?: string;
   icon: ReactNode;
@@ -316,7 +315,7 @@ export function PublicSearch({ places, onOpen, onList, onCategory, onSeason, onC
     listRef.current?.querySelector(".search-result.active")?.scrollIntoView({ block: "nearest" });
   }, [active]);
 
-  let lastSection: StringKey | null = null;
+  let lastSection: AnyKey | null = null;
   return (
     <div className="dialog-backdrop search-backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="search-dialog" role="dialog" aria-label={t("search")}>

@@ -2,14 +2,12 @@
 // the map) or a station (its lines and next departures). Clicking a stop opens it, clicking a line
 // opens that; "Back" returns to the previous one. Timetables are the published ones, not live.
 
+import { useApi, ChevronDown, ChevronLeft, ChevronRight, MapPin, X, Spinner } from "@paulbayfield/ui";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { NearStation, TransitLine, TransitRoute, TransitStation, TransitView } from "../lib/api";
 import { useApp } from "../lib/app";
-import { useApi } from "../lib/hooks";
 import { useSettings } from "../lib/settings";
 import type { StringKey } from "../lib/i18n";
-import { ChevronDown, ChevronLeft, ChevronRight, MapPin, X } from "./icons";
-import { Spinner } from "./common";
 import type { TransitFocus } from "./MapView";
 
 /** Highlight for a station on the map (it has no colour of its own). */

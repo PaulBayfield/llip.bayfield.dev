@@ -2,20 +2,19 @@
 // and the activity log. Removing content asks for a reason; the server keeps a copy of what was
 // removed in the log (see server/src/audit.ts).
 
+import { Dropdown, useToast, Ban, Bus, Clock, Globe, Lock, MapPin, MoreHorizontal, Search, Star, Trash, UserIcon, X } from "@paulbayfield/ui";
 import { useEffect, useState, type ReactNode } from "react";
 import { api, query as qs, type AdminPlace, type AdminReview, type AuditEntry, type Paged } from "../lib/api";
 import { useApp } from "../lib/app";
 import { useSettings } from "../lib/settings";
-import type { StringKey } from "../lib/i18n";
-import { Dropdown, useToast } from "./common";
+import type { AnyKey, StringKey } from "../lib/i18n";
 import { CategoryBadge } from "./categories";
-import { Ban, Bus, Clock, Globe, Lock, MapPin, MoreHorizontal, Search, Star, Trash, UserIcon, X } from "./icons";
 import { Stars } from "./Stars";
 import { ReasonDialog, UsersPage } from "./settings/AdminPages";
 
 const TABS = ["reviews", "places", "users", "log"] as const;
 type Tab = (typeof TABS)[number];
-const TAB_LABELS: Record<Tab, StringKey> = { reviews: "reviewsTab", places: "places", users: "users", log: "activityLog" };
+const TAB_LABELS: Record<Tab, AnyKey> = { reviews: "reviewsTab", places: "places", users: "users", log: "activityLog" };
 
 export function AdminPage() {
   const { t } = useSettings();
@@ -180,7 +179,7 @@ function ReviewsTab({ user, onUser }: { user?: string; onUser: (id: string) => v
                     {r.userName} @{r.userId}
                   </button>
                   {r.privateProfile && <Lock size={10} />}
-                  {r.suspended && <Ban size={10} />} · <span title={new Date(r.updatedAt).toLocaleString(f.locale)}>{f.relative(r.updatedAt, t)}</span>
+                  {r.suspended && <Ban size={10} />} · <span title={new Date(r.updatedAt).toLocaleString(f.locale)}>{f.relative(r.updatedAt)}</span>
                   {r.updatedAt !== r.createdAt && <> · {t("edited")}</>}
                 </span>
                 {r.comment && <p className="admin-comment">{r.comment}</p>}
@@ -306,7 +305,7 @@ function PlacesTab({ user, onUser }: { user?: string; onUser: (id: string) => vo
                   ) : (
                     t("deletedAccount")
                   )}{" "}
-                  · <span title={new Date(p.createdAt).toLocaleString(f.locale)}>{f.relative(p.createdAt, t)}</span> · {t("reviewsCount", { n: p.reviewCount })}
+                  · <span title={new Date(p.createdAt).toLocaleString(f.locale)}>{f.relative(p.createdAt)}</span> · {t("reviewsCount", { n: p.reviewCount })}
                 </span>
                 {p.address && <span className="small muted admin-ellipsis">{p.address}</span>}
               </div>
@@ -370,7 +369,7 @@ function PlacesTab({ user, onUser }: { user?: string; onUser: (id: string) => vo
 
 // --- Activity log ---
 
-const LOG_FILTERS: { id: string; label: StringKey }[] = [
+const LOG_FILTERS: { id: string; label: AnyKey }[] = [
   { id: "", label: "allActivity" },
   { id: "review.", label: "reviewsTab" },
   { id: "place.", label: "places" },
@@ -449,7 +448,7 @@ function LogRow({ entry: e }: { entry: AuditEntry }) {
           {extra.length > 0 && <span className="muted"> · {extra.join(" · ")}</span>}
         </span>
         <span className="small muted">
-          <span title={new Date(e.at).toLocaleString(f.locale)}>{f.relative(e.at, t)}</span>
+          <span title={new Date(e.at).toLocaleString(f.locale)}>{f.relative(e.at)}</span>
           {d.reason && (
             <>
               {" "}

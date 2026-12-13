@@ -1,12 +1,12 @@
 // The to-do list (/saved): places to try, grouped by category. Saving a place puts it here; rating it
 // moves it to "Done". "Everyone" shows what the whole group wants to try, and who.
 
+import { Bookmark, ChevronDown, ChevronRight, CircleCheck, MapPin } from "@paulbayfield/ui";
 import { useMemo, useState } from "react";
 import type { Category, Place } from "../lib/api";
 import { useApp } from "../lib/app";
 import { useSettings } from "../lib/settings";
 import { CATEGORIES, CategoryBadge, CategoryIcon, categoryLabel } from "./categories";
-import { Bookmark, ChevronDown, ChevronRight, CircleCheck, MapPin } from "./icons";
 import { PriceTag } from "./Price";
 import { Stars } from "./Stars";
 

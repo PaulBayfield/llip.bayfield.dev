@@ -2,28 +2,9 @@
 
 import type { FeatureCollection } from "geojson";
 
-export class ApiError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
+import { api } from "@paulbayfield/ui";
 
-export async function api<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
-  const res = await fetch(`/api${path}`, {
-    method: init?.method ?? (init?.body !== undefined ? "POST" : "GET"),
-    headers: init?.body !== undefined ? { "Content-Type": "application/json" } : undefined,
-    body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
-    credentials: "same-origin",
-  });
-  if (!res.ok) {
-    const data = await res.json().catch(() => null);
-    if (res.status === 401 && !path.startsWith("/auth/")) window.dispatchEvent(new Event("llip:signed-out"));
-    throw new ApiError(res.status, data?.error ?? `Request failed (${res.status})`);
-  }
-  return res.status === 204 ? (undefined as T) : res.json();
-}
+export { api, ApiError } from "@paulbayfield/ui";
 
 export function query(params: Record<string, string | number | undefined>): string {
   const q = new URLSearchParams();

@@ -2,6 +2,7 @@
 // Places are one clustered GeoJSON source: a coloured disc per place with its category icon.
 // Public transport, when on, is drawn underneath: lines in their colours, stations from zoom 13.
 
+import { Check, Compass, Layers, Locate, Maximize, Minus, Plus, Dropdown, Spinner, useToast } from "@paulbayfield/ui";
 import { useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, MapMouseEvent, StyleSpecification } from "maplibre-gl";
@@ -12,8 +13,6 @@ import type { Category, Place, TransitMap, TransitView } from "../lib/api";
 import type { MapApi } from "../lib/app";
 import { useSettings } from "../lib/settings";
 import { CATEGORIES, CATEGORY_COLORS, categoryImage } from "./categories";
-import { Check, Compass, Layers, Locate, Maximize, Minus, Plus } from "./icons";
-import { Dropdown, Spinner, useToast } from "./common";
 
 const STYLES = {
   light: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",

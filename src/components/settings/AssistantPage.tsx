@@ -1,19 +1,16 @@
 // Settings → Assistant: custom instructions for AI assistants, and the tokens MCP clients sign in with
 // (see server/src/mcp.ts).
 
+import { invalidate, useApi, ConfirmDialog, CopyButton, useToast, Plus, PageHeader, Row, useSaveProfile } from "@paulbayfield/ui";
 import { useState } from "react";
 import { api, type ApiToken } from "../../lib/api";
 import { useApp } from "../../lib/app";
-import { invalidate, useApi } from "../../lib/hooks";
 import { useSettings } from "../../lib/settings";
-import { ConfirmDialog, CopyButton, useToast } from "../common";
-import { Plus } from "../icons";
-import { PageHeader, Row, useSaveProfile } from "./common";
 
 export function AssistantPage() {
   const { t, f } = useSettings();
-  const { me } = useApp();
-  const { save, busy } = useSaveProfile();
+  const { me, setMe } = useApp();
+  const { save, busy } = useSaveProfile(setMe);
   const toast = useToast();
   const tokens = useApi<ApiToken[]>("/app/tokens");
   const [instructions, setInstructions] = useState(me.instructions);
@@ -112,7 +109,7 @@ export function AssistantPage() {
                 <div className="settings-list-main">
                   <span>{tk.name}</span>
                   <span className="small muted">
-                    {t("createdAt", { when: f.relative(tk.createdAt, t) })} · {tk.lastUsedAt ? t("lastUsedAt", { when: f.relative(tk.lastUsedAt, t) }) : t("neverUsed")}
+                    {t("createdAt", { when: f.relative(tk.createdAt) })} · {tk.lastUsedAt ? t("lastUsedAt", { when: f.relative(tk.lastUsedAt) }) : t("neverUsed")}
                   </span>
                 </div>
                 <button className="text-button danger" onClick={() => setDeleting(tk)}>

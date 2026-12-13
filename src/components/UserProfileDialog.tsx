@@ -2,14 +2,12 @@
 // author or "Added by". An admin can make a profile private (Moderation → Users): the server then
 // refuses it to everyone but its owner.
 
+import { useApi, Avatar, Dialog, Lock } from "@paulbayfield/ui";
 import { useMemo, useState } from "react";
 import type { UserPlaces } from "../lib/api";
 import { useApp } from "../lib/app";
-import { useApi } from "../lib/hooks";
 import { useSettings } from "../lib/settings";
 import { CategoryIcon, categoryName } from "./categories";
-import { Avatar, Dialog } from "./common";
-import { Lock } from "./icons";
 import { priceSymbol } from "./Price";
 import { Stars } from "./Stars";
 
@@ -86,7 +84,7 @@ export function UserProfileDialog({ userId, onClose }: { userId: string; onClose
                       <span className="small muted">
                         {t(categoryName(p.category))}
                         {p.price !== null && ` · ${priceSymbol(p.price)}`}
-                        {` · ${f.relative(p.visitedAt, t)}`}
+                        {` · ${f.relative(p.visitedAt)}`}
                       </span>
                       {p.comment && <span className="small user-profile-comment">{p.comment}</span>}
                     </div>

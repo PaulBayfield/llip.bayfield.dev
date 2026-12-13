@@ -1,29 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError, canContribute, type GeoResult, type Me, type Place, type ServerInfo, type TransitMap, type TransitView } from "./lib/api";
-import { AppContext, densest, matches, type AppContextValue, type Draft, type ListFilter, type MapApi, type SettingsPage } from "./lib/app";
-import { MOBILE_QUERY, invalidate, useApi, useMediaQuery } from "./lib/hooks";
+import { AppShell, Floating, Plus, SignIn, ToastProvider, api, invalidate, useApi, useAuth, useShell, useToast } from "@paulbayfield/ui";
+import { canContribute, type GeoResult, type Me, type Place, type ServerInfo, type TransitMap, type TransitView } from "./lib/api";
+import { AppContext, densest, matches, type AppContextValue, type Draft, type ListFilter, type MapApi } from "./lib/app";
 import { useRouter } from "./lib/router";
 import { SettingsProvider, useSettings } from "./lib/settings";
-import { ToastProvider, useToast } from "./components/common";
-import { Sidebar } from "./components/Sidebar";
-import { SignIn } from "./components/SignIn";
-import { SettingsDialog } from "./components/SettingsDialog";
-import { SearchDialog } from "./components/SearchDialog";
+import { LlipSidebar } from "./components/Sidebar";
+import { useAddressLookup, useSearch } from "./components/search";
+import { useSettingsPages, useShortcuts } from "./components/settings/pages";
 import { UserProfileDialog } from "./components/UserProfileDialog";
 import { SavedPage } from "./components/SavedPage";
 import { AdminPage } from "./components/AdminPage";
 import { TransitWindow } from "./components/TransitWindow";
 import type { TransitFocus } from "./components/MapView";
 import { PublicPage } from "./components/PublicPage";
-import { Toolbar } from "./components/Toolbar";
 import { MapView } from "./components/MapView";
 import { PlaceDetails, PlacePanel } from "./components/PlacePanel";
 import { PlacePopover } from "./components/PlacePopover";
 import { categoryLabel, isCategory } from "./components/categories";
 import { isSeason, seasonLabel } from "./components/seasons";
-import { Dropdown as Floating } from "./components/pickers";
-import { Plus } from "./components/icons";
-import { usePrefsSync } from "./lib/prefs";
 
 export default function App() {
   return (
@@ -43,35 +37,11 @@ function Root() {
 }
 
 function SignedIn({ router }: { router: ReturnType<typeof useRouter> }) {
-  const [me, setMe] = useState<Me | null | undefined>(undefined);
-  // Set by the server when single sign-on fails (it redirects back with ?signin_error=…).
-  const [signinError] = useState(() => new URLSearchParams(location.search).get("signin_error"));
-
-  const loadMe = useCallback(() => {
-    api<Me>("/auth/me").then(setMe, (e) => {
-      // Only an answer from the server signs out: while it can't be reached (or restarts), keep trying.
-      if (e instanceof ApiError && e.status >= 400 && e.status < 500) setMe(null);
-      else window.setTimeout(loadMe, 3000);
-    });
-  }, []);
-
-  useEffect(() => loadMe(), [loadMe]);
-
-  useEffect(() => {
-    if (signinError) router.setQuery({ signin_error: undefined }, true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Any API call answering 401 means the session ended (expired, signed out elsewhere).
-  useEffect(() => {
-    const onSignedOut = () => setMe(null);
-    window.addEventListener("llip:signed-out", onSignedOut);
-    return () => window.removeEventListener("llip:signed-out", onSignedOut);
-  }, []);
-
+  const { t } = useSettings();
+  const { me, setMe, reload, signOut, signinError } = useAuth<Me>();
   if (me === undefined) return <div className="splash" />;
-  if (me === null) return <SignIn error={signinError} onSignedIn={loadMe} />;
-  return <Shell me={me} setMe={setMe} router={router} onSignedOut={() => setMe(null)} />;
+  if (me === null) return <SignIn appName={t("appName")} tagline={t("signInTagline")} error={signinError} onSignedIn={reload} />;
+  return <Shell me={me} setMe={setMe} router={router} signOut={signOut} />;
 }
 
 const emptyDraft = (patch?: Partial<Draft>): Draft => ({
@@ -90,22 +60,12 @@ const emptyDraft = (patch?: Partial<Draft>): Draft => ({
   ...patch,
 });
 
-function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => void; router: ReturnType<typeof useRouter>; onSignedOut: () => void }) {
+function Shell({ me, setMe, router, signOut }: { me: Me; setMe: (me: Me) => void; router: ReturnType<typeof useRouter>; signOut: () => void }) {
   const { settings, update, t, lang } = useSettings();
-  // Shared with the other bayfield.dev apps (prefs.bayfield.dev).
-  usePrefsSync({ theme: settings.theme, customThemes: settings.customThemes, customTheme: settings.customTheme, language: settings.language, globe: settings.globe }, update);
-  const mobile = useMediaQuery(MOBILE_QUERY);
-  const [drawer, setDrawer] = useState(false);
-  const [mobilePanel, setMobilePanel] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
   const [profileUser, setProfileUser] = useState<string | null>(null);
   const [draft, setDraftState] = useState<Draft | null>(null);
   const [map, setMap] = useState<MapApi | null>(null);
   const [menu, setMenu] = useState<{ lng: number; lat: number; x: number; y: number } | null>(null);
-  const [settingsPage, setSettingsPage] = useState<SettingsPage | null>(() => {
-    const p = new URLSearchParams(location.search).get("settings");
-    return p ? (p as SettingsPage) : null;
-  });
   const server = useApi<ServerInfo>("/app/server").data;
   const placesReq = useApi<Place[]>("/app/places", true);
   // Public transport: the layer (when on), and the window's lines and stations, back to front.
@@ -128,11 +88,6 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
   const closeTransit = useCallback(() => {
     setTransitStack([]);
     setTransitFocus(null);
-  }, []);
-
-  useEffect(() => {
-    if (new URLSearchParams(location.search).has("settings")) router.setQuery({ settings: undefined }, true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const r = router.route;
@@ -190,30 +145,11 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
     }
   }, [map, r.place, placesReq.data, flewTo]);
 
-  // Close the drawers when navigating on phones.
-  useEffect(() => {
-    setDrawer(false);
-  }, [r]);
-
-  const sidebarVisible = mobile ? drawer : settings.sidebar;
   // As in Calendar: the open place shows in a popup on the map, or in the side panel (which then
   // opens for it even when hidden).
   const inPopover = r.name === "map" && !!r.place && !draft && settings.placeDetails === "popover";
   const inPanel = r.name === "map" && !!r.place && !inPopover;
   const popoverPlace = inPopover ? placesReq.data?.find((p) => p.id === r.place) : undefined;
-  const panelVisible = !!draft || (r.name === "map" && (mobile ? mobilePanel || inPanel : settings.panel || inPanel));
-  const toggleSidebar = () => (mobile ? setDrawer((d) => !d) : update({ sidebar: !settings.sidebar }));
-  const togglePanel = () => {
-    if (draft) return setDraftState(null);
-    if (mobile) {
-      if (inPanel) router.navigate({ name: "map" });
-      setMobilePanel((p) => !p);
-    } else {
-      // Closing the panel closes the place it shows, as in Calendar.
-      if (panelVisible && inPanel) router.navigate({ name: "map" });
-      update({ panel: !panelVisible });
-    }
-  };
   const openPlace = (id: string | null) => {
     setDraftState(null);
     setFlewTo(id);
@@ -268,7 +204,6 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
     if (r.name !== "map") router.navigate({ name: "map" });
     auto.name = auto.category = null;
     setDraftState(emptyDraft(patch));
-    if (mobile) setDrawer(false);
   };
 
   const value: AppContextValue = {
@@ -293,143 +228,111 @@ function Shell({ me, setMe, router, onSignedOut }: { me: Me; setMe: (me: Me) => 
     draft,
     setDraft: setDraftState,
     map,
-    openSettings: (page) => setSettingsPage(page ?? "profile"),
-    signOut: () => {
-      void api("/auth/logout", { method: "POST" }).finally(() => {
-        invalidate();
-        onSignedOut();
-      });
-    },
-    sidebarVisible,
-    toggleSidebar,
-    panelVisible,
-    togglePanel,
-    openSearch: () => setSearchOpen(true),
-    openProfile: (id) => {
-      // Opened from Settings → Profile: the places it lists open on the map, behind.
-      setSettingsPage(null);
-      setProfileUser(id);
-    },
+    openProfile: (id) => setProfileUser(id),
     toggleSave,
     openTransit,
   };
 
-  // The same keys as Calendar and Notes.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      const inField = !!target.closest?.("input, textarea, select, [contenteditable]");
-      const ctrl = e.ctrlKey || e.metaKey;
-      const k = e.key.toLowerCase();
-
-      if (ctrl && !e.altKey && !e.shiftKey && (k === "b" || k === "\\")) {
-        e.preventDefault();
-        toggleSidebar();
-        return;
-      }
-      if (ctrl && !e.altKey && k === "k") {
-        e.preventDefault();
-        setSearchOpen(true);
-        return;
-      }
-      if (ctrl && !e.altKey && e.key === ",") {
-        e.preventDefault();
-        setSettingsPage((p) => p ?? "profile");
-        return;
-      }
-      if (ctrl && !e.altKey && k === ".") {
-        e.preventDefault();
-        togglePanel();
-        return;
-      }
-      if (k === "escape" && !settingsPage && !searchOpen && !document.querySelector(".dialog-backdrop, .picker")) {
-        if (menu) setMenu(null);
-        else if (draft) setDraftState(null);
-        else if (mobile && (drawer || mobilePanel)) {
-          setDrawer(false);
-          setMobilePanel(false);
-        } else if (r.place && !inField) openPlace(null);
-        return;
-      }
-
-      // Single keys: not while typing, in a dialog, or with modifiers.
-      if (ctrl || e.altKey || inField || settingsPage || searchOpen) return;
-      if (document.querySelector(".dialog-backdrop, .picker")) return;
-      if (k === "\\") toggleSidebar();
-      else if (k === "/") setSearchOpen(true);
-      else if (k === ".") togglePanel();
-      else if (k === "n" && !draft) startDraft();
-      else if (k === "f" && r.name === "map") map?.fitPlaces(visible);
-      else if (k === "s" && r.place) {
-        const open = placesReq.data?.find((p) => p.id === r.place);
-        if (open) void toggleSave(open);
-      }
-      else return;
-      e.preventDefault();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
-
   const title = r.name === "saved" ? t("toDo") : r.name === "admin" ? t("moderation") : category ? t(categoryLabel(category)) : season ? t(seasonLabel(season)) : list === "mine" ? t("myPlaces") : list === "unrated" ? t("toTry") : list === "top" ? t("topRated") : t("map");
+
+  const open = r.place ? placesReq.data?.find((p) => p.id === r.place) : undefined;
+  const shortcuts = useShortcuts({
+    add: canContribute(me) && !draft ? () => startDraft() : undefined,
+    save: open ? () => void toggleSave(open) : undefined,
+    fit: r.name === "map" ? () => map?.fitPlaces(visible) : undefined,
+  });
+  const settingsPages = useSettingsPages(value, shortcuts);
+  const search = useSearch(value);
+  const lookup = useAddressLookup(value);
 
   return (
     <AppContext.Provider value={value}>
-      <div className="app">
-        {sidebarVisible && (
-          <>
-            {mobile && <div className="sidebar-backdrop" onClick={() => setDrawer(false)} />}
-            <Sidebar />
-          </>
+      <AppShell
+        user={me}
+        signOut={signOut}
+        version={server?.version && server.version !== "dev" ? server.version : __APP_VERSION__}
+        title={title}
+        loading={placesReq.loading && !placesReq.data}
+        actions={
+          canContribute(me) && (
+            <button className="text-button" title={`${t("addPlace")} (N)`} disabled={!!draft} onClick={() => startDraft()}>
+              <Plus size={14} />
+              <span className="hide-mobile">{t("addPlace")}</span>
+            </button>
+          )
+        }
+        sidebar={<LlipSidebar />}
+        panel={r.name === "map" || draft ? <PlacePanel details={!inPopover} /> : undefined}
+        panelFocus={!!draft || inPanel}
+        onPanelDismiss={() => (draft ? setDraftState(null) : closePlace())}
+        search={search}
+        searchLookup={lookup}
+        searchPlaceholder={t("searchPlaceholder")}
+        settings={settingsPages}
+        shortcuts={shortcuts}
+        prefs={{ values: { globe: settings.globe }, apply: ({ globe }) => globe !== undefined && update({ globe }) }}
+        onEscape={() => {
+          if (menu) {
+            setMenu(null);
+            return true;
+          }
+          // The place open in a popup on the map (one in the panel is the shell's).
+          if (inPopover && !document.activeElement?.closest("input, textarea, select, [contenteditable]")) {
+            closePlace();
+            return true;
+          }
+          return false;
+        }}
+        contentClassName="map-content"
+        location={r}
+      >
+        <MapView
+          places={visible}
+          selected={r.place ?? null}
+          onSelect={(id) => openPlace(id)}
+          draft={draft}
+          onDraftMove={moveDraft}
+          onContextMenu={canContribute(me) ? setMenu : () => {}}
+          onReady={setMap}
+          closeOnEmptyClick={settings.placeDetails === "popover"}
+          transit={{
+            data: transitData,
+            focus: transitFocus,
+            onSelect: openTransit,
+            available: !!server?.transit,
+            on: settings.transit,
+            onToggle: (on) => update({ transit: on }),
+          }}
+        />
+        {transitStack.length > 0 && r.name === "map" && (
+          <TransitWindow
+            stack={transitStack}
+            onOpen={openTransit}
+            onBack={() => setTransitStack((s) => s.slice(0, -1))}
+            onClose={closeTransit}
+            onFocus={setTransitFocus}
+          />
         )}
-        <main className="main">
-          <Toolbar title={title} loading={placesReq.loading && !placesReq.data} />
-          <div className="content map-content">
-            <MapView
-              places={visible}
-              selected={r.place ?? null}
-              onSelect={(id) => openPlace(id)}
-              draft={draft}
-              onDraftMove={moveDraft}
-              onContextMenu={canContribute(me) ? setMenu : () => {}}
-              onReady={setMap}
-              closeOnEmptyClick={settings.placeDetails === "popover"}
-              transit={{
-                data: transitData,
-                focus: transitFocus,
-                onSelect: openTransit,
-                available: !!server?.transit,
-                on: settings.transit,
-                onToggle: (on) => update({ transit: on }),
-              }}
-            />
-            {transitStack.length > 0 && r.name === "map" && (
-              <TransitWindow
-                stack={transitStack}
-                onOpen={openTransit}
-                onBack={() => setTransitStack((s) => s.slice(0, -1))}
-                onClose={closeTransit}
-                onFocus={setTransitFocus}
-              />
-            )}
-            {draft && draft.lat === null && <div className="map-hint">{t("pickOnMap")}</div>}
-            {r.name === "saved" && <SavedPage />}
-            {r.name === "admin" && me.role === "admin" && <AdminPage />}
-            {menu && <MapMenu at={menu} onClose={() => setMenu(null)} onAdd={() => startDraft({ lat: menu.lat, lng: menu.lng })} onReverse={moveDraft} />}
-          </div>
-        </main>
-        {panelVisible && <PlacePanel details={!inPopover} />}
+        {draft && draft.lat === null && <div className="map-hint">{t("pickOnMap")}</div>}
+        {r.name === "saved" && <SavedPage />}
+        {r.name === "admin" && me.role === "admin" && <AdminPage />}
+        {menu && <MapMenu at={menu} onClose={() => setMenu(null)} onAdd={() => startDraft({ lat: menu.lat, lng: menu.lng })} onReverse={moveDraft} />}
         {popoverPlace && (
           <PlacePopover lng={popoverPlace.lng} lat={popoverPlace.lat} onClose={closePlace}>
             <PlaceDetails key={popoverPlace.id} id={popoverPlace.id} variant="popover" />
           </PlacePopover>
         )}
-      </div>
-      {searchOpen && <SearchDialog onClose={() => setSearchOpen(false)} />}
-      {settingsPage && <SettingsDialog page={settingsPage} onClose={() => setSettingsPage(null)} />}
-      {profileUser && <UserProfileDialog key={profileUser} userId={profileUser} onClose={() => setProfileUser(null)} />}
+        {profileUser && <ProfileDialog userId={profileUser} onClose={() => setProfileUser(null)} />}
+      </AppShell>
     </AppContext.Provider>
   );
+}
+
+/** Someone's profile. Opened from Settings → Profile, Settings closes: the places it lists open on the map, behind. */
+function ProfileDialog({ userId, onClose }: { userId: string; onClose: () => void }) {
+  const { closeSettings } = useShell();
+  useEffect(() => closeSettings(), [closeSettings]);
+  return <UserProfileDialog key={userId} userId={userId} onClose={onClose} />;
 }
 
 /** A change someone made, pushed by the server (see server/src/events.ts). */

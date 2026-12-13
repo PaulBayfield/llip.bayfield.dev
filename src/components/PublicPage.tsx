@@ -2,10 +2,10 @@
 // (sidebar, map, side panel). Anonymous: each place shows its ratings, but no comments and no names
 // (see server/src/public.ts).
 
+import { MOBILE_QUERY, useApi, useMediaQuery, CopyButton, ExternalLink, Info, LinkIcon, Lock, MapPin, Navigation, PanelLeft, PanelRight, Shield, Sparkles, X } from "@paulbayfield/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AuthConfig, Category, PublicPlace, Season } from "../lib/api";
 import { densest, type MapApi } from "../lib/app";
-import { MOBILE_QUERY, useApi, useMediaQuery } from "../lib/hooks";
 import type { Route } from "../lib/router";
 import { useSettings } from "../lib/settings";
 import { MapView } from "./MapView";
@@ -15,8 +15,6 @@ import { PriceTag } from "./Price";
 import { Stars } from "./Stars";
 import { CategoryBadge, categoryLabel, categoryName } from "./categories";
 import { SeasonTag, seasonLabel } from "./seasons";
-import { CopyButton } from "./common";
-import { ExternalLink, Info, LinkIcon, Lock, MapPin, Navigation, PanelLeft, PanelRight, Shield, Sparkles, X } from "./icons";
 import { PublicPlaceList, PublicSearch, PublicSidebar, publicListLabel, publicMatches, type PublicList } from "./PublicNav";
 
 /** Set once a visitor closed the welcome panel: it then stays closed on their next visits. */

@@ -1,18 +1,14 @@
-import { useRef, type CSSProperties, type ReactNode } from "react";
+import { Bookmark, MapIcon, Shield, Smile, Star, UserIcon } from "@paulbayfield/ui";
+import type { CSSProperties, ReactNode } from "react";
 import { useApp, matches, type ListFilter } from "../lib/app";
 import { useSettings } from "../lib/settings";
 import { CATEGORIES, CATEGORY_COLORS, CategoryIcon, categoryLabel } from "./categories";
 import { SEASONS, SEASON_COLORS, SeasonIcon, seasonLabel } from "./seasons";
-import { Bookmark, MapIcon, PanelLeft, Search, Shield, Smile, Star, UserIcon } from "./icons";
 
-const MIN_W = 200;
-const MAX_W = 480;
-const DEFAULT_W = 248;
-
-/** Same layout as Calendar's and Notes' sidebars: toggle and search on top, then the lists. */
-export function Sidebar() {
-  const { t, f, settings } = useSettings();
-  const { me, places, category, season, list, query, navigate, toggleSidebar, openSearch, openPlace, route, map } = useApp();
+/** Llip's rows in the shared sidebar: the lists, the categories, the seasons, the latest places. */
+export function LlipSidebar() {
+  const { t, f } = useSettings();
+  const { me, places, category, season, list, query, navigate,  openPlace, route, map } = useApp();
   const onMap = route.name === "map";
   /** Filters apply to the map: they bring you back to it from the to-do page. */
   const filter = (patch: Record<string, string | undefined>) => {
@@ -31,18 +27,7 @@ export function Sidebar() {
   const recent = all.slice(0, 8);
 
   return (
-    <aside className="sidebar" style={{ "--sidebar-w": `${settings.sidebarWidth}px` } as CSSProperties}>
-      <ResizeHandle />
-      <div className="sidebar-top">
-        <button className="icon-button" title={`${t("toggleSidebar")} (Ctrl+B)`} aria-label={t("toggleSidebar")} onClick={toggleSidebar}>
-          <PanelLeft />
-        </button>
-        <div className="toolbar-spacer" />
-        <button className="icon-button" title={`${t("search")} (Ctrl+K)`} aria-label={t("search")} onClick={openSearch}>
-          <Search />
-        </button>
-      </div>
-
+    <>
       <nav className="sidebar-nav">
         <button className={`sidebar-row${route.name === "saved" ? " active" : ""}`} onClick={() => navigate({ name: "saved" }, {})}>
           <Bookmark />
@@ -133,40 +118,6 @@ export function Sidebar() {
           </div>
         )}
       </div>
-    </aside>
-  );
-}
-
-/** Drag the right edge to resize; double-click to reset. */
-export function ResizeHandle() {
-  const { update } = useSettings();
-  const drag = useRef<{ x: number; w: number; aside: HTMLElement } | null>(null);
-  const clamp = (w: number) => Math.round(Math.min(MAX_W, Math.max(MIN_W, w)));
-  return (
-    <div
-      className="sidebar-resize"
-      role="separator"
-      aria-orientation="vertical"
-      onPointerDown={(e) => {
-        if (e.button !== 0) return;
-        const aside = e.currentTarget.parentElement!;
-        drag.current = { x: e.clientX, w: aside.getBoundingClientRect().width, aside };
-        e.currentTarget.setPointerCapture(e.pointerId);
-        document.documentElement.classList.add("resizing-sidebar");
-        e.preventDefault();
-      }}
-      onPointerMove={(e) => {
-        const d = drag.current;
-        if (d) d.aside.style.setProperty("--sidebar-w", `${clamp(d.w + e.clientX - d.x)}px`);
-      }}
-      onPointerUp={(e) => {
-        const d = drag.current;
-        if (!d) return;
-        drag.current = null;
-        document.documentElement.classList.remove("resizing-sidebar");
-        update({ sidebarWidth: clamp(d.w + e.clientX - d.x) });
-      }}
-      onDoubleClick={() => update({ sidebarWidth: DEFAULT_W })}
-    />
+    </>
   );
 }

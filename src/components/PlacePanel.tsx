@@ -1,15 +1,14 @@
 // The side panel on the right (like Calendar's event panel): the list of places, one place with its
 // reviews, or the form to add or edit one. Toggled with "." or the button at the end of the toolbar.
 
+import { invalidate, useApi, Avatar, ConfirmDialog, Dropdown, Spinner, useToast, Bookmark, ChevronLeft, Copy, ExternalLink, LinkIcon, Lock, MapPin, MoreHorizontal, Navigation, PanelRight, Pencil, Plus, PopOut, Search, Share, Trash, X } from "@paulbayfield/ui";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { api, canContribute, newGeoSession, query as qs, resolveGeo, type GeoResult, type Located, type Place, type PlaceDetail } from "../lib/api";
 import { SAME_SPOT_M, distance, useApp, type Draft } from "../lib/app";
-import { invalidate, useApi } from "../lib/hooks";
 import { useSettings } from "../lib/settings";
+import { useShell } from "@paulbayfield/ui";
 import { CATEGORIES, CATEGORY_COLORS, CategoryBadge, CategoryIcon, categoryLabel, categoryName } from "./categories";
 import { SEASONS, SEASON_COLORS, SeasonIcon, SeasonTag, seasonLabel } from "./seasons";
-import { Avatar, ConfirmDialog, Dropdown, Spinner, useToast } from "./common";
-import { Bookmark, ChevronLeft, Copy, ExternalLink, LinkIcon, Lock, MapPin, MoreHorizontal, Navigation, PanelRight, Pencil, Plus, PopOut, Search, Share, Trash, X } from "./icons";
 import { routePath } from "../lib/router";
 import { StarInput, Stars } from "./Stars";
 import { SaveButton } from "./SavedPage";
@@ -28,9 +27,10 @@ export function PlacePanel({ details }: { details: boolean }) {
 
 function CloseButton() {
   const { t } = useSettings();
-  const { togglePanel } = useApp();
+  const { draft, setDraft } = useApp();
+  const { togglePanel } = useShell();
   return (
-    <button className="icon-button" aria-label={t("close")} title={`${t("close")} (.)`} onClick={togglePanel}>
+    <button className="icon-button" aria-label={t("close")} title={`${t("close")} (.)`} onClick={() => (draft ? setDraft(null) : togglePanel())}>
       <X />
     </button>
   );
@@ -415,7 +415,7 @@ export function PlaceDetails({ id, variant }: { id: string; variant: "popover" |
           <span className="small muted">
             {place.createdByName && place.createdBy ? (
               <>
-                {t("addedBy", { name: "\u0000", when: f.relative(place.createdAt, t) })
+                {t("addedBy", { name: "\u0000", when: f.relative(place.createdAt) })
                   .split("\u0000")
                   .map((part, i) =>
                     i === 0 ? (
@@ -431,7 +431,7 @@ export function PlaceDetails({ id, variant }: { id: string; variant: "popover" |
                   )}
               </>
             ) : (
-              t("addedByUnknown", { when: f.relative(place.createdAt, t) })
+              t("addedByUnknown", { when: f.relative(place.createdAt) })
             )}
           </span>
         </section>
@@ -465,7 +465,7 @@ export function PlaceDetails({ id, variant }: { id: string; variant: "popover" |
                 </div>
                 {r.comment && <p className="review-comment">{r.comment}</p>}
                 <span className="small muted">
-                  {f.relative(r.updatedAt, t)}
+                  {f.relative(r.updatedAt)}
                   {new Date(r.updatedAt).getTime() - new Date(r.createdAt).getTime() > 60_000 && ` · ${t("edited")}`}
                 </span>
               </div>

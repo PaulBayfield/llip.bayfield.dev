@@ -1,12 +1,8 @@
+import { invalidate, useApi, ConfirmDialog, CopyButton, Dialog, Dropdown, Spinner, useToast, Ban, Check, Clock, ExternalLink, Eye, EyeOff, Lock, MoreHorizontal, Plus, Search, Star, PageHeader, Row, Switch } from "@paulbayfield/ui";
 import { useEffect, useRef, useState } from "react";
-import { ROLES, api, type AdminUser, type Role, type TransitCatalogueEntry, type TransitNetwork } from "../../lib/api";
+import { ROLES, api, type AdminUser, type TransitCatalogueEntry, type TransitNetwork } from "../../lib/api";
 import { useApp } from "../../lib/app";
-import { invalidate, useApi } from "../../lib/hooks";
 import { useSettings } from "../../lib/settings";
-import type { UpdateCheck } from "../../lib/updates";
-import { ConfirmDialog, CopyButton, Dialog, Dropdown, Spinner, useToast } from "../common";
-import { Ban, Check, Clock, ExternalLink, Eye, EyeOff, Lock, MoreHorizontal, Plus, Search, Star } from "../icons";
-import { PageHeader, Row, Switch } from "./common";
 
 /** The anonymous public page (/public): ratings without comments or names, for anyone. */
 export function PublicPageSettings() {
@@ -116,7 +112,6 @@ export function UsersPage({ onReviews, onHistory }: { onReviews?: (id: string) =
   /** Admin rights follow the provider's groups: the page can't grant or remove them. */
   const groupAdmins = !!server?.oidc?.adminGroups;
   const users = useApi<AdminUser[]>("/app/admin/users");
-  const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<AdminUser | null>(null);
   const [suspending, setSuspending] = useState<AdminUser | null>(null);
   const reload = () => {
@@ -162,11 +157,11 @@ export function UsersPage({ onReviews, onHistory }: { onReviews?: (id: string) =
                   )}
                 </span>
                 <span className="small muted">
-                  {u.email ?? "—"} · {u.lastSeenAt ? t("lastSeen", { when: f.relative(u.lastSeenAt, t) }) : t("neverSeen")} · {t("userStats", { places: u.places, reviews: u.reviews })}
+                  {u.email ?? "—"} · {u.lastSeenAt ? t("lastSeen", { when: f.relative(u.lastSeenAt) }) : t("neverSeen")} · {t("userStats", { places: u.places, reviews: u.reviews })}
                 </span>
                 {u.suspendedAt && (
                   <span className="small muted">
-                    {t("suspendedSince", { when: f.relative(u.suspendedAt, t) })}
+                    {t("suspendedSince", { when: f.relative(u.suspendedAt) })}
                     {u.suspendedReason && <> · {u.suspendedReason}</>}
                   </span>
                 )}
@@ -275,10 +270,6 @@ export function UsersPage({ onReviews, onHistory }: { onReviews?: (id: string) =
             </div>
           ))}
         </div>
-        <button className="text-button" style={{ marginTop: 10 }} onClick={() => setCreating(true)}>
-          <Plus size={14} />
-          {t("newUser")}
-        </button>
       </section>
       {suspending && (
         <ReasonDialog
@@ -293,7 +284,6 @@ export function UsersPage({ onReviews, onHistory }: { onReviews?: (id: string) =
           onClose={() => setSuspending(null)}
         />
       )}
-      {creating && <NewUserDialog onClose={() => setCreating(false)} onCreated={reload} />}
       {deleting && (
         <ConfirmDialog
           title={t("deleteUser")}
@@ -308,71 +298,6 @@ export function UsersPage({ onReviews, onHistory }: { onReviews?: (id: string) =
         />
       )}
     </>
-  );
-}
-
-function NewUserDialog({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
-  const { t } = useSettings();
-  const { server } = useApp();
-  const toast = useToast();
-  const [form, setForm] = useState<{ username: string; name: string; email: string; role: Role }>({ username: "", name: "", email: "", role: "collaborator" });
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
-  return (
-    <Dialog title={t("newUser")} onClose={onClose}>
-      <form
-        className="dialog-form"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setBusy(true);
-          setError(null);
-          try {
-            await api("/app/admin/users", { body: form });
-            onCreated();
-            toast(t("userCreated"));
-            onClose();
-          } catch (err) {
-            setError((err as Error).message);
-            setBusy(false);
-          }
-        }}
-      >
-        <label className="field">
-          {t("username")}
-          <input className="text-field" value={form.username} onChange={(e) => set({ username: e.target.value })} autoFocus required />
-        </label>
-        <label className="field">
-          {t("displayName")}
-          <input className="text-field" value={form.name} onChange={(e) => set({ name: e.target.value })} />
-        </label>
-        <label className="field">
-          {t("emailLabel")}
-          <input className="text-field" type="email" value={form.email} onChange={(e) => set({ email: e.target.value })} />
-        </label>
-        <p className="dialog-text">{t("newUserHint", { name: server?.oidc?.name ?? "SSO" })}</p>
-        <label className="field">
-          {t("role")}
-          <select value={form.role} onChange={(e) => set({ role: e.target.value as Role })}>
-            {ROLES.filter((role) => role !== "admin" || !server?.oidc?.adminGroups).map((role) => (
-              <option key={role} value={role}>
-                {t(`role_${role}`)}
-              </option>
-            ))}
-          </select>
-          <span className="small muted">{t(`roleHint_${form.role}`)}</span>
-        </label>
-        {error && <p className="error-text">{error}</p>}
-        <div className="dialog-actions">
-          <button type="button" className="text-button" onClick={onClose}>
-            {t("cancel")}
-          </button>
-          <button className="primary-button" disabled={busy}>
-            {t("create")}
-          </button>
-        </div>
-      </form>
-    </Dialog>
   );
 }
 
@@ -442,7 +367,7 @@ export function TransitSettings() {
                 </span>
                 <span className="small muted">
                   {n.importedAt
-                    ? t("transitStats", { routes: n.stats.routes ?? 0, stations: n.stats.stations ?? 0, when: f.relative(n.importedAt, t) })
+                    ? t("transitStats", { routes: n.stats.routes ?? 0, stations: n.stats.stations ?? 0, when: f.relative(n.importedAt) })
                     : t("transitNeverImported")}
                   {n.stats.to && <> · {t("transitUntil", { date: f.mediumDate(n.stats.to) })}</>}
                 </span>
@@ -534,69 +459,8 @@ export function TransitSettings() {
   );
 }
 
-/** The version, whether a newer one is out, and where to find the source. */
-export function AboutPage({ updates }: { updates: UpdateCheck }) {
-  const { t, f } = useSettings();
-  const { server } = useApp();
-  const { status, checking, error, check } = updates;
-  const version = status?.current ?? (server?.version && server.version !== "dev" ? server.version : __APP_VERSION__);
-  const latest = status?.available ? status.latest : null;
-
-  const hint = status?.disabled
-    ? t("updateCheckOff")
-    : checking
-      ? t("checkingUpdates")
-      : latest
-        ? t("updateAvailable", { version: latest.version })
-        : error
-          ? t("updateCheckFailed")
-          : status?.latest
-            ? t("upToDate")
-            : t("noReleases");
-
-  return (
-    <>
-      <PageHeader title={t("about")} />
-      <section className="settings-rows">
-        <Row label={t("appName")} hint={t("aboutText")}>
-          <span className="muted small tabular">{t("version", { version })}</span>
-        </Row>
-        <Row
-          label={t("updates")}
-          hint={
-            <>
-              {hint}
-              {latest && <> {t("updateHowTo")}</>}
-              {!latest && status?.checkedAt && !checking && !status.disabled && <> · {t("lastChecked", { when: f.relative(status.checkedAt, t) })}</>}
-            </>
-          }
-        >
-          {latest ? (
-            <a className="primary-button" href={latest.url} target="_blank" rel="noreferrer">
-              {t("whatsNew")}
-            </a>
-          ) : (
-            !status?.disabled && (
-              <button className="text-button" disabled={checking} onClick={() => void check()}>
-                {t("checkForUpdates")}
-              </button>
-            )
-          )}
-        </Row>
-        <Row label={t("allVersions")}>
-          <a className="text-button" href={status?.releasesUrl ?? "https://github.com/PaulBayfield/llip.bayfield.dev/releases"} target="_blank" rel="noreferrer">
-            <ExternalLink size={14} />
-            {t("releaseNotes")}
-          </a>
-        </Row>
-        <Row label={t("mapData")} hint={t("mapDataText")} />
-        <Row label={t("sourceCode")}>
-          <a className="text-button" href="https://github.com/PaulBayfield/llip.bayfield.dev" target="_blank" rel="noreferrer">
-            <ExternalLink size={14} />
-            GitHub
-          </a>
-        </Row>
-      </section>
-    </>
-  );
+/** Llip's rows on the shared About page. */
+export function AboutRows() {
+  const { t } = useSettings();
+  return <Row label={t("mapData")} hint={t("mapDataText")} />;
 }

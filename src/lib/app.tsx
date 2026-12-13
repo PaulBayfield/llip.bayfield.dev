@@ -4,8 +4,6 @@ import { createContext, useContext } from "react";
 import type { Category, Me, Place, Season, ServerInfo, TransitView } from "./api";
 import type { Route } from "./router";
 
-export type SettingsPage = "profile" | "preferences" | "security" | "assistant" | "data" | "shortcuts" | "users" | "public" | "transit" | "about";
-
 /** The sidebar's lists: everything, places I added, places I haven't rated, 4 stars and up. */
 export type ListFilter = "all" | "mine" | "unrated" | "top";
 
@@ -67,14 +65,6 @@ export interface AppContextValue {
   draft: Draft | null;
   setDraft: (draft: Draft | null) => void;
   map: MapApi | null;
-  openSettings: (page?: SettingsPage) => void;
-  signOut: () => void;
-  sidebarVisible: boolean;
-  toggleSidebar: () => void;
-  /** The place panel on the right. */
-  panelVisible: boolean;
-  togglePanel: () => void;
-  openSearch: () => void;
   /** Someone's profile: every place they rated (refused by the server for a private one). */
   openProfile: (userId: string) => void;
   /** Adds the place to my to-do list, or takes it off. */
