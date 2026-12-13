@@ -10,6 +10,7 @@
     "server": "npm --prefix server run dev"
   },
   "dependencies": {
+    "@paulbayfield/ui": "github:PaulBayfield/bayfield-ui#v0.7.0",
     "maplibre-gl": "^6.4.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

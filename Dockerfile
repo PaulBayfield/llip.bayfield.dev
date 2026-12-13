@@ -3,6 +3,8 @@
 #   docker run -p 8800:8800 --env-file server/.env llip
 
 FROM node:24-alpine AS web
+# @paulbayfield/ui is installed from its GitHub tag.
+RUN apk add --no-cache git
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
