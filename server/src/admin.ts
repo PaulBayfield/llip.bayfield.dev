@@ -12,7 +12,7 @@ import { publish } from "./events.ts";
 import { HttpError, bad, body, str } from "./http.ts";
 import { setPublicPage } from "./public.ts";
 import { setPublicMcp } from "./public-mcp.ts";
-import { USERNAME, getUser, isRole, type User } from "./users.ts";
+import { getUser, isRole, type User } from "./users.ts";
 import { catalogueEntry, searchCatalogue } from "./transit/catalogue.ts";
 import { queueImport } from "./transit/import.ts";
 
@@ -70,24 +70,6 @@ adminRoutes.get("/users", async (c) =>
       FROM users u ORDER BY u.created_at`,
   ),
 );
-
-adminRoutes.post("/users", async (c) => {
-  const b = await body(c);
-  const id = str(b.username, 63);
-  const email = str(b.email, 255).toLowerCase() || null;
-  if (!USERNAME.test(id)) throw bad("Usernames use letters, numbers, dots, dashes and underscores.");
-  const [taken] = await sql`SELECT 1 FROM users WHERE lower(id) = lower(${id}) OR (${email}::text IS NOT NULL AND lower(email) = ${email})`;
-  if (taken) throw new HttpError(409, "That username or email is taken");
-  const role = b.role === undefined ? "collaborator" : b.role;
-  if (!isRole(role)) throw bad("Pick a role: viewer, collaborator or admin");
-  if (role === "admin" && groupManaged()) throw bad(GROUP_MANAGED);
-  const name = str(b.name, 100);
-  await sql.begin(async (tx) => {
-    await tx`INSERT INTO users (id, name, email, role) VALUES (${id}, ${name}, ${email}, ${role})`;
-    await audit(c.get("user"), "user.create", { type: "user", id, label: name || id }, { role, email }, tx as unknown as Sql);
-  });
-  return c.json({ ok: true }, 201);
-});
 
 adminRoutes.patch("/users/:id", async (c) => {
   const me = c.get("user");

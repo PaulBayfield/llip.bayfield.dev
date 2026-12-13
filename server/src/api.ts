@@ -296,6 +296,8 @@ api.get("/reverse", async (c) => {
 api.patch("/profile", async (c) => {
   const user = c.get("user");
   const b = await body(c);
+  // An account linked to single sign-on gets its name and email from the identity provider's account.
+  if (user.oidcSub && (b.name !== undefined || b.email !== undefined)) throw new HttpError(403, "Your name and email come from single sign-on.");
   const patch: Record<string, unknown> = {};
   if (b.name !== undefined) patch.name = str(b.name, 100);
   if (b.email !== undefined) {
