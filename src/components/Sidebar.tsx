@@ -1,4 +1,4 @@
-import { Bookmark, MapIcon, Shield, Smile, Star, UserIcon } from "@paulbayfield/ui";
+import { Bookmark, Calendar, MapIcon, Shield, Smile, Star, UserIcon } from "@paulbayfield/ui";
 import type { CSSProperties, ReactNode } from "react";
 import { useApp, matches, type ListFilter } from "../lib/app";
 import { useSettings } from "../lib/settings";
@@ -33,6 +33,10 @@ export function LlipSidebar() {
           <Bookmark />
           <span className="row-label">{t("toDo")}</span>
           <span className="row-meta">{todo ? f.number(todo) : ""}</span>
+        </button>
+        <button className={`sidebar-row${route.name === "plans" ? " active" : ""}`} onClick={() => navigate({ name: "plans" }, {})}>
+          <Calendar />
+          <span className="row-label">{t("planned")}</span>
         </button>
         {me.role === "admin" && (
           <button className={`sidebar-row${route.name === "admin" ? " active" : ""}`} onClick={() => navigate({ name: "admin" }, {})}>

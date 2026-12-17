@@ -1,9 +1,9 @@
 // The side panel on the right (like Calendar's event panel): the list of places, one place with its
 // reviews, or the form to add or edit one. Toggled with "." or the button at the end of the toolbar.
 
-import { invalidate, useApi, Avatar, ConfirmDialog, Dropdown, Spinner, useToast, Bookmark, ChevronLeft, Copy, ExternalLink, LinkIcon, Lock, MapPin, MoreHorizontal, Navigation, PanelRight, Pencil, Plus, PopOut, Search, Share, Trash, X } from "@paulbayfield/ui";
+import { invalidate, useApi, Avatar, ConfirmDialog, Dropdown, Spinner, useToast, Bookmark, Calendar, ChevronLeft, Copy, ExternalLink, LinkIcon, Lock, MapPin, MoreHorizontal, Navigation, PanelRight, Pencil, Plus, PopOut, Search, Share, Trash, X } from "@paulbayfield/ui";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { api, canContribute, newGeoSession, query as qs, resolveGeo, type GeoResult, type Located, type Place, type PlaceDetail } from "../lib/api";
+import { api, canContribute, newGeoSession, query as qs, resolveGeo, type GeoResult, type Located, type Place, type PlaceDetail, type Plan } from "../lib/api";
 import { SAME_SPOT_M, distance, useApp, type Draft } from "../lib/app";
 import { useSettings } from "../lib/settings";
 import { useShell } from "@paulbayfield/ui";
@@ -11,6 +11,8 @@ import { CATEGORIES, CATEGORY_COLORS, CategoryBadge, CategoryIcon, categoryLabel
 import { SEASONS, SEASON_COLORS, SeasonIcon, SeasonTag, seasonLabel } from "./seasons";
 import { routePath } from "../lib/router";
 import { StarInput, Stars } from "./Stars";
+import { PlanDialog } from "./PlanDialog";
+import { PlacePlans } from "./PlansPage";
 import { SaveButton } from "./SavedPage";
 import { NearbyTransit } from "./TransitWindow";
 import { PRICED, PRICES, PricePicker, PriceTag, priceLabel, priceSymbol } from "./Price";
@@ -214,6 +216,8 @@ export function PlaceDetails({ id, variant }: { id: string; variant: "popover" |
   const toast = useToast();
   const req = useApi<PlaceDetail>(`/app/places/${id}`);
   const [deleting, setDeleting] = useState(false);
+  const [planning, setPlanning] = useState(false);
+  const [editingPlan, setEditingPlan] = useState<Plan | null>(null);
 
   // Someone else reviewed or edited this place: show it at once.
   useEffect(() => {
@@ -391,8 +395,13 @@ export function PlaceDetails({ id, variant }: { id: string; variant: "popover" |
               <span>{place.savedBy.length === 1 ? t("wantsToGo", { name: place.savedBy[0] }) : t("wantToGo", { names: f.list(place.savedBy) })}</span>
             </div>
           )}
+          {req.data && <PlacePlans plans={req.data.plans} onEdit={setEditingPlan} />}
           <div className="place-actions">
             <SaveButton place={place} />
+            <button className="text-button" title={t("planVisit")} onClick={() => setPlanning(true)}>
+              <Calendar size={14} />
+              {t("planIt")}
+            </button>
             <a
               className="text-button"
               href={`https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lng}`}
@@ -473,6 +482,8 @@ export function PlaceDetails({ id, variant }: { id: string; variant: "popover" |
           ))}
         </section>
       </div>
+      {planning && <PlanDialog place={place} onClose={() => setPlanning(false)} onSaved={req.reload} />}
+      {editingPlan && <PlanDialog plan={editingPlan} onClose={() => setEditingPlan(null)} onSaved={req.reload} />}
       {deleting && (
         <ConfirmDialog
           title={t("deletePlace")}

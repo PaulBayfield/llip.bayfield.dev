@@ -3,6 +3,7 @@
 import { Download, PageHeader, Row, Select, Switch } from "@paulbayfield/ui";
 import { useApp } from "../../lib/app";
 import { useSettings } from "../../lib/settings";
+import { CalendarFeed } from "./CalendarFeed";
 import { ProfileStats } from "./ProfileStats";
 
 /** On Profile: my places as the others see them, and my numbers. */
@@ -51,6 +52,7 @@ export function DataPage() {
   return (
     <>
       <PageHeader title={t("data")} hint={t("dataHint")} />
+      <CalendarFeed />
       <section className="settings-rows">
         <Row label={t("export")} hint={t("exportHint")}>
           <a className="text-button" href="/api/app/export" download>

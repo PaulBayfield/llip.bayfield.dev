@@ -254,6 +254,32 @@ const MIGRATIONS: string[] = [
   /* each device picks how long it stays signed in without activity */ `
   ALTER TABLE sessions ADD COLUMN idle_days integer NOT NULL DEFAULT 30;
   `,
+  /* 13: planned visits (see plans.ts), their guests, and each person's private calendar address
+     (/api/public/calendar/<token>.ics) */ `
+  CREATE TABLE plans (
+    id bigserial PRIMARY KEY,
+    user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    place_id bigint NOT NULL REFERENCES places(id) ON DELETE CASCADE,
+    day date NOT NULL,
+    -- Null: the whole day. Otherwise the local time in time_zone (an IANA name, empty without a time).
+    time time,
+    time_zone text NOT NULL DEFAULT '',
+    note text NOT NULL DEFAULT '',
+    created_at timestamptz NOT NULL DEFAULT now()
+  );
+  CREATE INDEX plans_user ON plans(user_id, day);
+  CREATE INDEX plans_place ON plans(place_id, day);
+
+  -- By email (lowercase), not by account: someone may join Llip after being added.
+  CREATE TABLE plan_guests (
+    plan_id bigint NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+    email text NOT NULL,
+    PRIMARY KEY (plan_id, email)
+  );
+  CREATE INDEX plan_guests_email ON plan_guests(email);
+
+  ALTER TABLE users ADD COLUMN calendar_token text UNIQUE;
+  `,
 ];
 
 export async function migrate() {

@@ -57,6 +57,7 @@ Key features:
 - **Place details in a popup or the side panel**, as Calendar's events: a frosted-glass popup beside the place on the map that follows it as the map moves (a bottom sheet on phones), or the side panel. Switch from the buttons in their header or in **Settings → Preferences**
 - **Ratings and comments:** one review per person and place, 0.5 to 5 stars in half stars (4.5) with an optional comment. Places show the average and everyone's reviews
 - **To-do list** (`/saved`): save the places you want to try ("Not been yet" when adding one, or Save on a place). They're grouped by category; rating one moves it to Done. "Everyone" shows what the whole group wants to try, and who
+- **Planned visits** (`/plans`), as in Cooking: "Plan" on a place puts it on a day, with an optional time and a note. They show up in Google Calendar (Apple Calendar, Outlook): subscribe it to your private `.ics` address from **Settings → Data** (`/api/public/calendar/<token>.ics`, renewable or off), or download an `.ics` file. Plans are private; add guests by email, and whoever signs in to Llip with that email sees the plan too, read-only, in the app and in their own calendar. Llip sends no email, and neither does Google for a calendar followed by address
 - **Lists and filters:** all places, the ones you added, the ones you haven't rated yet, the top rated (4 stars and up), and per category. The side panel lists the places in view (or everywhere), sorted by date, rating, name or distance, and filtered by price
 - **Live:** whatever a friend adds, edits, deletes or rates shows up at once on every open screen, with a notice when someone adds or rates a place (Server-Sent Events over PostgreSQL `LISTEN/NOTIFY`)
 - **Public transport:** the bus, tram and metro lines and stops of the networks an admin picks (**Settings → Public transport**, Reims to start with), from the official timetables published on [transport.data.gouv.fr](https://transport.data.gouv.fr) (GTFS). Turn the layer on from the layers button; click a line to see its stops in each direction, drawn on the map, or a stop to see its lines and next departures (published timetables, not live). A place's details list the stops within 500 m. Networks are imported in the background and checked every night
@@ -66,7 +67,7 @@ Key features:
 - **Sign in with Authentik** (OIDC) only: no Llip passwords; MFA is Authentik's job. See and sign out your devices
 - **Themes:** System, Light, Dark, Rosé Pine, Rosé Pine Dawn. UI in English or French
 - **Profile stats** (Settings → Profile): visits, average rating compared to your friends, to-do and done, places added, usual price, visits per month, the categories you go to, how you rate, the words that come back in your comments and your favourites
-- **Assistant (MCP):** connect Claude (or any MCP client) to Llip with a personal token. It reads your taste profile and everyone else's, searches places, recommends ones you haven't been to and manages your to-do list, following your **custom instructions** (Settings → Assistant)
+- **Assistant (MCP):** connect Claude (or any MCP client) to Llip with a personal token. It reads your taste profile and everyone else's, searches places, recommends ones you haven't been to and manages your to-do list and planned visits, following your **custom instructions** (Settings → Assistant)
 - Export every place and review as GeoJSON
 
 
@@ -192,6 +193,7 @@ Set `OIDC_*` to sign in with Authentik (add `http://localhost:1440/api/auth/oidc
 - **Accounts:** created on first sign-in (unless `OIDC_AUTO_CREATE=false`). Accounts created by an admin are claimed by the first sign-in with the same email or username.
 - **Roles:** **viewers** see every place and review and keep their own to-do list, but can't add, edit or review places. **Collaborators** add places, edit their own and review any. **Admins** can also edit any place and manage users. Only admins change roles, in **Moderation → Users**, and nobody can change their own. With `OIDC_ADMIN_GROUPS`, admin rights come from the groups instead.
 - **Who sees what:** every signed-in person sees every place and review. Only a place's author, or an admin, can edit or delete it; collaborators manage their own review. When someone deletes their account, their reviews go with it but the places they added stay.
+- **Planned visits** are seen only by their organiser and guests, not by admins in the app. Guests don't see each other's emails. The calendar address is a secret: whoever has it reads that person's plans, until they renew it or turn it off.
 - **Moderation:** admins get a **Moderation** page (`/admin`) with everyone's latest reviews and places (search, filter by person), the accounts, and an **activity log**. They can remove a review or only its comment, remove a place, and suspend an account (signed out everywhere, refused at sign-in and by the assistant; their places and reviews stay). Each removal asks for an optional reason, and the log keeps a copy of what was removed. The log records every admin action (roles, private profiles, suspensions, deleted accounts, edits to someone else's place, the public page switches) and every deleted place, and is never edited.
 - **Sessions:** random tokens in an `HttpOnly`, `SameSite=Lax` cookie (`__Host-` prefixed over HTTPS); only their hashes are stored. See and revoke devices in **Settings → Security**; admins can sign a user out everywhere.
 - Cookie-authenticated writes must come from Llip's own origin; a strict Content-Security-Policy (its own origin, plus CARTO for the map); rate limits on adding places and on the address search.
@@ -215,7 +217,9 @@ Other clients take the same URL and header in their MCP settings. A token acts a
 | `get_place` | One place with everyone's reviews |
 | `get_todo_list` | Someone's to-do list, and what they've done since |
 | `recommend_places` | Places you haven't been to, ranked from your taste, your friends' ratings and the to-do lists, with the reasons |
-| `add_to_todo_list` / `remove_from_todo_list` | Your to-do list (the only writes) |
+| `list_plans` | Your planned visits, and those you're a guest of |
+| `add_to_todo_list` / `remove_from_todo_list` | Your to-do list |
+| `plan_visit` / `cancel_plan` | Your planned visits (with the to-do list, the only writes) |
 
 Your **custom instructions** (diet, budget, language…) are sent as the server's instructions when a client connects, and as the `llip://instructions` resource; your profile is also the `llip://profile/me` resource.
 
@@ -299,6 +303,8 @@ llip.bayfield.dev/
 │   │   ├── auth.ts             # Sessions and Authentik (OIDC) sign-in
 │   │   ├── api.ts              # Places, reviews, address search, profile, admin
 │   │   ├── profile.ts          # Profiles: stats and taste from reviews, comments, to-do lists
+│   │   ├── plans.ts            # Planned visits and their guests
+│   │   ├── ics.ts              # The calendar file (iCalendar)
 │   │   ├── mcp.ts              # The MCP server for assistants
 │   │   ├── updates.ts          # GitHub release check
 │   │   └── db.ts               # Schema migrations

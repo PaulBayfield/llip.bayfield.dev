@@ -430,6 +430,127 @@
   background: color-mix(in srgb, var(--success) 12%, transparent);
 }
 
+/* ---------- Planned visits ---------- */
+
+.plan-day {
+  display: block;
+}
+.plan-day::first-letter,
+.place-plan .link-button::first-letter {
+  text-transform: uppercase;
+}
+.plan-note {
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.plan-people {
+  overflow-wrap: anywhere;
+}
+.place-plan {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.place-plan .link-button {
+  display: inline-block;
+  align-self: flex-start;
+  text-align: left;
+}
+.place-plan .link-button:hover {
+  text-decoration: underline;
+}
+.plan-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.plan-field > span:first-child {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.plan-places {
+  display: flex;
+  flex-direction: column;
+  max-height: 190px;
+  overflow-y: auto;
+}
+.plan-place {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  text-align: left;
+}
+.plan-place > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plan-place:hover {
+  background: var(--hover);
+}
+.plan-place.active {
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+}
+.plan-guests {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plan-guests li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 3px 4px 3px 10px;
+  border-radius: 999px;
+  background: var(--bg-input);
+  font-size: 12px;
+}
+.plan-guests li span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.plan-guests li button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+}
+.plan-guests li button:hover {
+  background: var(--hover);
+}
+.plan-guest-add {
+  display: flex;
+  gap: 8px;
+}
+.plan-guest-add input {
+  flex: 1;
+}
+.feed-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.feed-url {
+  min-width: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 /* ---------- Place panel ---------- */
 
 .place-panel {

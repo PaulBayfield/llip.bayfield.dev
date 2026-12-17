@@ -9,6 +9,7 @@ import { useAddressLookup, useSearch } from "./components/search";
 import { useSettingsPages, useShortcuts } from "./components/settings/pages";
 import { UserProfileDialog } from "./components/UserProfileDialog";
 import { SavedPage } from "./components/SavedPage";
+import { PlansPage } from "./components/PlansPage";
 import { AdminPage } from "./components/AdminPage";
 import { TransitWindow } from "./components/TransitWindow";
 import type { TransitFocus } from "./components/MapView";
@@ -233,7 +234,7 @@ function Shell({ me, setMe, router, signOut }: { me: Me; setMe: (me: Me) => void
     openTransit,
   };
 
-  const title = r.name === "saved" ? t("toDo") : r.name === "admin" ? t("moderation") : category ? t(categoryLabel(category)) : season ? t(seasonLabel(season)) : list === "mine" ? t("myPlaces") : list === "unrated" ? t("toTry") : list === "top" ? t("topRated") : t("map");
+  const title = r.name === "saved" ? t("toDo") : r.name === "plans" ? t("planned") : r.name === "admin" ? t("moderation") : category ? t(categoryLabel(category)) : season ? t(seasonLabel(season)) : list === "mine" ? t("myPlaces") : list === "unrated" ? t("toTry") : list === "top" ? t("topRated") : t("map");
 
   const open = r.place ? placesReq.data?.find((p) => p.id === r.place) : undefined;
   const shortcuts = useShortcuts({
@@ -315,6 +316,7 @@ function Shell({ me, setMe, router, signOut }: { me: Me; setMe: (me: Me) => void
         )}
         {draft && draft.lat === null && <div className="map-hint">{t("pickOnMap")}</div>}
         {r.name === "saved" && <SavedPage />}
+        {r.name === "plans" && <PlansPage />}
         {r.name === "admin" && me.role === "admin" && <AdminPage />}
         {menu && <MapMenu at={menu} onClose={() => setMenu(null)} onAdd={() => startDraft({ lat: menu.lat, lng: menu.lng })} onReverse={moveDraft} />}
         {popoverPlace && (

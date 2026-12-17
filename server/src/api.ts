@@ -16,6 +16,8 @@ import { RELEASES_URL, updateStatus } from "./updates.ts";
 import { publish, subscribe } from "./events.ts";
 import { geocoder, placeDetails, reverse, suggest } from "./geocode.ts";
 import { audit } from "./audit.ts";
+import { createPlan, deletePlan, exportPlans, listPlans, updatePlan, upcomingPlans } from "./plans.ts";
+import { icsCalendar } from "./ics.ts";
 import { adminRoutes, removePlace } from "./admin.ts";
 import { transitAvailable, transitRoutes } from "./transit/api.ts";
 import { canSeeProfile, getUser, isShown, meView, shownId, shownName, type User } from "./users.ts";
@@ -130,7 +132,7 @@ api.get("/places/:id", async (c) => {
     FROM reviews r JOIN users u ON u.id = r.user_id
     WHERE r.place_id = ${id}
     ORDER BY (r.user_id = ${user.id}) DESC, r.updated_at DESC`;
-  return c.json({ ...place, reviews });
+  return c.json({ ...place, reviews, plans: await upcomingPlans(user.id, id) });
 });
 
 api.post("/places", requireCollaborator, async (c) => {
@@ -242,6 +244,49 @@ api.delete("/places/:id/save", async (c) => {
     WHERE s.place_id = ${id} AND s.user_id = ${user.id} AND p.id = s.place_id
     RETURNING p.name`;
   if (gone) await publish(user, { kind: "save", action: "deleted", placeId: id, name: gone.name });
+  return c.json({ ok: true });
+});
+
+// --- Planned visits (see plans.ts): private, so never announced to the other open screens ---
+
+/** Your plans, and those you're a guest of, between two days (?from=2026-12-01&to=2026-12-31). */
+api.get("/plans", async (c) => c.json(await listPlans(c.get("user").id, c.req.query("from"), c.req.query("to"))));
+
+api.post("/plans", async (c) => c.json(await createPlan(c.get("user"), await body(c)), 201));
+
+api.patch("/plans/:id", async (c) => {
+  await updatePlan(c.get("user"), c.req.param("id"), await body(c));
+  return c.json({ ok: true });
+});
+
+api.delete("/plans/:id", async (c) => {
+  await deletePlan(c.get("user"), c.req.param("id"));
+  return c.json({ ok: true });
+});
+
+/** Your plans as a file to import once (?lang=en for English). */
+api.get("/plans.ics", async (c) =>
+  c.body(icsCalendar(await exportPlans(c.get("user").id), c.req.query("lang")), 200, {
+    "Content-Type": "text/calendar; charset=utf-8",
+    "Content-Disposition": `attachment; filename="llip-${new Date().toISOString().slice(0, 10)}.ics"`,
+  }),
+);
+
+/** Your private calendar address (/api/public/calendar/<token>.ics), or null while it's off. */
+api.get("/calendar-feed", async (c) => {
+  const [u] = await sql<{ calendarToken: string | null }[]>`SELECT calendar_token FROM users WHERE id = ${c.get("user").id}`;
+  return c.json({ token: u?.calendarToken ?? null });
+});
+
+/** Turns the address on, or replaces it: the old one stops working. */
+api.post("/calendar-feed", async (c) => {
+  const token = randomToken(24);
+  await sql`UPDATE users SET calendar_token = ${token} WHERE id = ${c.get("user").id}`;
+  return c.json({ token });
+});
+
+api.delete("/calendar-feed", async (c) => {
+  await sql`UPDATE users SET calendar_token = NULL WHERE id = ${c.get("user").id}`;
   return c.json({ ok: true });
 });
 

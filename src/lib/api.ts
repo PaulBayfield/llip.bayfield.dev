@@ -101,6 +101,30 @@ export interface Review {
 
 export interface PlaceDetail extends Place {
   reviews: Review[];
+  /** My plans there, from today on (mine, and those I'm a guest of). */
+  plans: Plan[];
+}
+
+/** GET /app/plans: a planned visit, mine or one I'm a guest of. Private to its organiser and guests. */
+export interface Plan {
+  id: string;
+  placeId: string;
+  /** "2026-12-24". */
+  day: string;
+  /** "19:30", in the zone it was planned in; null for the whole day. */
+  time: string | null;
+  note: string;
+  name: string;
+  category: Category;
+  address: string;
+  lat: number;
+  lng: number;
+  /** I planned it, so I can change it. */
+  mine: boolean;
+  /** Who planned it, when I'm a guest; null for a private profile. */
+  organizer: string | null;
+  /** The guests' emails; only its organiser gets them. */
+  guests: string[];
 }
 
 /** An address search result (Photon). */

@@ -2,7 +2,7 @@
 // from the server's geocoder (with the option to add one). The shell adds the settings pages.
 
 import { useCallback, useRef, type ReactNode } from "react";
-import { Bookmark, Clock, MapIcon, MapPin, Plus, Shield, Users, useToast, type SearchLookup, type SearchResult, type SearchSource } from "@paulbayfield/ui";
+import { Bookmark, Calendar, Clock, MapIcon, MapPin, Plus, Shield, Users, useToast, type SearchLookup, type SearchResult, type SearchSource } from "@paulbayfield/ui";
 import { api, canContribute, newGeoSession, query as qs, resolveGeo, type GeoResult } from "../lib/api";
 import type { AppContextValue } from "../lib/app";
 import { useSettings } from "../lib/settings";
@@ -19,6 +19,7 @@ export function useSearch({ me, places, openPlace, setQuery, map, navigate }: Ap
         const pages: [StringKey, ReactNode, () => void][] = [
           ["map", <MapIcon size={16} />, () => navigate({ name: "map" })],
           ["toDo", <Bookmark size={16} />, () => navigate({ name: "saved" }, {})],
+          ["planned", <Calendar size={16} />, () => navigate({ name: "plans" }, {})],
           ...(me.role === "admin"
             ? ([
                 ["moderation", <Shield size={16} />, () => navigate({ name: "admin" }, {})],

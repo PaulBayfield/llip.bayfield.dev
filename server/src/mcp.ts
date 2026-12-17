@@ -1,7 +1,7 @@
 // The assistant's way in: a Model Context Protocol server (Streamable HTTP, stateless, JSON responses)
 // at /api/mcp. MCP clients (Claude, Claude Code, …) sign in with a personal token created in
 // Settings → Assistant, and act as that person: they read everyone's places, reviews and profiles,
-// and manage that person's to-do list. The person's custom instructions are the server's instructions.
+// and manage that person's to-do list and planned visits. The person's custom instructions are the server's instructions.
 
 import { Hono, type Context, type Next } from "hono";
 import { sql, CATEGORIES, SEASONS } from "./db.ts";
@@ -10,6 +10,7 @@ import { sha256 } from "./crypto.ts";
 import { HttpError, rateLimit } from "./http.ts";
 import { publish } from "./events.ts";
 import { buildProfile } from "./profile.ts";
+import { createPlan, deletePlan, listPlans, type Plan } from "./plans.ts";
 import { canSeeProfile, getUser, isShown, shownId, shownName, type User } from "./users.ts";
 import { trackEvent } from "./analytics.ts";
 
@@ -53,8 +54,10 @@ export type Args = Record<string, unknown>;
 export interface Tool<C = User> {
   description: string;
   inputSchema: Record<string, unknown>;
-  /** Changes something (the to-do list, which viewers keep too). */
+  /** Changes something (the to-do list and the plans, which viewers keep too). */
   writes?: boolean;
+  /** Calling it twice adds two. */
+  adds?: boolean;
   run: (args: Args, ctx: C) => Promise<unknown>;
 }
 
@@ -307,7 +310,83 @@ const TOOLS: Record<string, Tool> = {
       return { ok: true, message: gone.length ? `${place.name} is off your to-do list` : `${place.name} wasn't on your to-do list` };
     },
   },
+
+  list_plans: {
+    description:
+      "Your planned visits between two days (default: today and the next 30 days): your own, and those a friend added you to (mine: false). " +
+      "Plans are private. Also returns today's date: use it to turn \"Thursday evening\" into a date.",
+    inputSchema: schema({ from: { type: "string", description: "First day, like 2026-12-24" }, to: { type: "string", description: "Last day, like 2026-12-31" } }),
+    run: async (args, me) => {
+      const today = new Date().toISOString().slice(0, 10);
+      const from = text(args.from, 10) || today;
+      const start = Date.parse(from);
+      const to = text(args.to, 10) || (Number.isNaN(start) ? "" : new Date(start + 30 * 86_400_000).toISOString().slice(0, 10));
+      return { today, plans: (await planCall(() => listPlans(me.id, from, to))).map(planView) };
+    },
+  },
+
+  plan_visit: {
+    description:
+      "Plan a visit to a place on a day, and optionally at a time. It's private and shows up in your own calendar app. " +
+      "Guests (emails) who have a Llip account see it too; nobody gets an email.",
+    inputSchema: schema(
+      {
+        id: PLACE_ID_ARG,
+        day: { type: "string", description: "Like 2026-12-24" },
+        time: { type: "string", description: "Like 19:30. Leave out for the whole day" },
+        time_zone: { type: "string", description: "The time's zone (default Europe/Paris)" },
+        note: { type: "string", description: "At most 300 characters" },
+        guests: { type: "array", items: { type: "string" }, description: "Emails" },
+      },
+      ["id", "day"],
+    ),
+    writes: true,
+    adds: true,
+    run: async (args, me) => {
+      const place = await placeExists(args.id);
+      const { id } = await planCall(() =>
+        createPlan(me, { placeId: place.id, day: args.day, time: args.time, timeZone: args.time_zone ?? "Europe/Paris", note: args.note, guests: args.guests }),
+      );
+      return { ok: true, planId: id, message: `${place.name} is planned for ${args.day}${args.time ? ` at ${args.time}` : ""}` };
+    },
+  },
+
+  cancel_plan: {
+    description: "Remove one of your own planned visits (its planId comes from list_plans).",
+    inputSchema: schema({ plan_id: { type: "string" } }, ["plan_id"]),
+    writes: true,
+    run: async (args, me) => {
+      await planCall(() => deletePlan(me, text(args.plan_id, 20)));
+      return { ok: true };
+    },
+  },
 };
+
+/** Mistakes in a plan (a wrong date, an unknown plan) are the assistant's to fix. */
+async function planCall<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof HttpError) throw new ToolError(e.message);
+    throw e;
+  }
+}
+
+const planView = (p: Plan) => ({
+  planId: p.id,
+  day: p.day,
+  time: p.time,
+  timeZone: p.timeZone || undefined,
+  placeId: p.placeId,
+  name: p.name,
+  category: p.category,
+  address: p.address,
+  note: p.note || undefined,
+  mine: p.mine,
+  plannedBy: p.organizer ?? undefined,
+  guests: p.mine ? p.guests : undefined,
+  link: `${PUBLIC_URL}/p/${p.placeId}`,
+});
 
 // --- Resources: the same profile, for clients that attach context rather than call tools ---
 
@@ -318,7 +397,7 @@ function instructionsFor(user: User) {
   const base =
     `Llip is ${user.name || user.id}'s shared map of places to visit, eat and drink with their friends: everyone rates places ` +
     "out of 5 (half stars) and leaves a comment; a review is a visit. Call get_profile to learn their taste before recommending, " +
-    "use search_places and recommend_places to find places, and link places with their `link`. Only add to their to-do list when asked.";
+    "use search_places and recommend_places to find places, and link places with their `link`. Only add to their to-do list or plan a visit (plan_visit) when asked.";
   const own = user.instructions.trim();
   return own ? `${base}\n\nTheir own instructions, follow them:\n${own}` : base;
 }
@@ -371,7 +450,7 @@ async function handle<C>(req: Request, server: McpServer<C>, ctx: C): Promise<un
           name,
           description: t.description,
           inputSchema: t.inputSchema,
-          annotations: { readOnlyHint: !t.writes, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+          annotations: { readOnlyHint: !t.writes, destructiveHint: false, idempotentHint: !t.adds, openWorldHint: false },
         })),
       };
     case "tools/call": {

@@ -7,6 +7,8 @@
 import { Hono } from "hono";
 import { sql } from "./db.ts";
 import { HttpError, rateLimit } from "./http.ts";
+import { exportPlans } from "./plans.ts";
+import { icsCalendar } from "./ics.ts";
 
 const KEY = "public_page";
 
@@ -20,6 +22,22 @@ export async function setPublicPage(enabled: boolean) {
 }
 
 export const publicRoutes = new Hono();
+
+/**
+ * Someone's planned visits for their calendar app: /api/public/calendar/<token>.ics (?lang=en). The
+ * secret address is the only key (calendar apps can't sign in), whether the public page is on or not.
+ */
+publicRoutes.get("/calendar/:file", async (c) => {
+  rateLimit(c, "calendar-feed", 120, 10 * 60_000);
+  const token = /^([A-Za-z0-9_-]{24,64})\.ics$/.exec(c.req.param("file"))?.[1];
+  const [u] = token ? await sql<{ id: string }[]>`SELECT id FROM users WHERE calendar_token = ${token} AND suspended_at IS NULL` : [];
+  if (!u) throw new HttpError(404, "This calendar address doesn't work anymore");
+  return c.body(icsCalendar(await exportPlans(u.id), c.req.query("lang")), 200, {
+    "Content-Type": "text/calendar; charset=utf-8",
+    "Cache-Control": "no-store",
+    "X-Robots-Tag": "noindex",
+  });
+});
 
 publicRoutes.get("/places", async (c) => {
   rateLimit(c, "public", 600, 60 * 60_000);
