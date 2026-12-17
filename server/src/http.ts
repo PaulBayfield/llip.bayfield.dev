@@ -50,7 +50,9 @@ export async function body(c: Context): Promise<Record<string, unknown>> {
 
 export const str = (v: unknown, max = 200): string => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
-export const isDate = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
+/** "2026-12-24", a day that exists: Date.parse alone reads February 31 as March 3. */
+export const isDate = (s: unknown): s is string =>
+  typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().startsWith(s);
 
 export function isTimeZone(tz: unknown): tz is string {
   if (typeof tz !== "string" || !tz) return false;
