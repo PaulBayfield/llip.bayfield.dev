@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppShell, Floating, Plus, SignIn, ToastProvider, api, invalidate, useApi, useAuth, useShell, useToast } from "@paulbayfield/ui";
+import { AppShell, ErrorBoundary, Floating, Plus, SignIn, ToastProvider, api, invalidate, useApi, useAuth, useShell, useToast } from "@paulbayfield/ui";
 import { canContribute, type GeoResult, type Me, type Place, type ServerInfo, type TransitMap, type TransitView } from "./lib/api";
 import { AppContext, densest, matches, type AppContextValue, type Draft, type ListFilter, type MapApi } from "./lib/app";
 import { useRouter } from "./lib/router";
@@ -92,6 +92,9 @@ function Shell({ me, setMe, router, signOut }: { me: Me; setMe: (me: Me) => void
   }, []);
 
   const r = router.route;
+  // The shell closes the phone's sidebar when `location` is a new object, and rebuilds the whole page when
+  // its content differs. The map stays under every page: a new object each time, always saying the same.
+  const location = useMemo(() => ({ app: "llip" }), [r]);
   const category = isCategory(router.query.category) ? router.query.category : null;
   const season = isSeason(router.query.season) ? router.query.season : null;
   const list: ListFilter = (["mine", "unrated", "top"] as const).find((l) => l === router.query.filter) ?? "all";
@@ -285,7 +288,7 @@ function Shell({ me, setMe, router, signOut }: { me: Me; setMe: (me: Me) => void
           return false;
         }}
         contentClassName="map-content"
-        location={r}
+        location={location}
       >
         <MapView
           places={visible}
@@ -315,9 +318,12 @@ function Shell({ me, setMe, router, signOut }: { me: Me; setMe: (me: Me) => void
           />
         )}
         {draft && draft.lat === null && <div className="map-hint">{t("pickOnMap")}</div>}
-        {r.name === "saved" && <SavedPage />}
-        {r.name === "plans" && <PlansPage />}
-        {r.name === "admin" && me.role === "admin" && <AdminPage />}
+        {/* A page that fails leaves the map alone, and is forgotten on the next one. */}
+        <ErrorBoundary key={r.name} message={t("pageFailed")} retry={t("retry")}>
+          {r.name === "saved" && <SavedPage />}
+          {r.name === "plans" && <PlansPage />}
+          {r.name === "admin" && me.role === "admin" && <AdminPage />}
+        </ErrorBoundary>
         {menu && <MapMenu at={menu} onClose={() => setMenu(null)} onAdd={() => startDraft({ lat: menu.lat, lng: menu.lng })} onReverse={moveDraft} />}
         {popoverPlace && (
           <PlacePopover lng={popoverPlace.lng} lat={popoverPlace.lat} onClose={closePlace}>
