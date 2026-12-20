@@ -259,9 +259,21 @@ function Shell({ me, setMe, router, signOut }: { me: Me; setMe: (me: Me) => void
         loading={placesReq.loading && !placesReq.data}
         actions={
           canContribute(me) && (
-            <button className="text-button" title={`${t("addPlace")} (N)`} disabled={!!draft} onClick={() => startDraft()}>
+            // On the phone map, the round button at the bottom adds instead.
+            <button className={`text-button${r.name === "map" ? " hide-mobile" : ""}`} title={`${t("addPlace")} (N)`} disabled={!!draft} onClick={() => startDraft()}>
               <Plus size={14} />
               <span className="hide-mobile">{t("addPlace")}</span>
+            </button>
+          )
+        }
+        fab={
+          canContribute(me) &&
+          r.name === "map" &&
+          !r.place &&
+          !draft && (
+            <button className="fab" onClick={() => startDraft()}>
+              <Plus size={20} />
+              {t("addPlace")}
             </button>
           )
         }

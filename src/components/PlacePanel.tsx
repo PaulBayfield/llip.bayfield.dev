@@ -2,7 +2,8 @@
 // reviews, or the form to add or edit one. Toggled with "." or the button at the end of the toolbar.
 
 import { invalidate, useApi, Avatar, ConfirmDialog, Dropdown, Spinner, useToast, Bookmark, Calendar, ChevronLeft, Copy, ExternalLink, LinkIcon, Lock, MapPin, MoreHorizontal, Navigation, PanelRight, Pencil, Plus, PopOut, Search, Share, Trash, X } from "@paulbayfield/ui";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { MOBILE_QUERY, useMediaQuery } from "@paulbayfield/ui";
 import { api, canContribute, newGeoSession, query as qs, resolveGeo, type GeoResult, type Located, type Place, type PlaceDetail, type Plan } from "../lib/api";
 import { SAME_SPOT_M, distance, useApp, type Draft } from "../lib/app";
 import { useSettings } from "../lib/settings";
@@ -19,13 +20,86 @@ import { PRICED, PRICES, PricePicker, PriceTag, priceLabel, priceSymbol } from "
 
 /** `details`: the open place shows here; false when it's in the popup on the map instead. */
 export function PlacePanel({ details }: { details: boolean }) {
-  const { route, draft } = useApp();
+  const { route, draft, map } = useApp();
+  const mobile = useMediaQuery(MOBILE_QUERY);
+  const ref = useRef<HTMLElement>(null);
+  const [snap, setSnap] = useState<Snap>("half");
+  const drag = useRef<{ y: number; h: number; moved: boolean; grip: boolean } | null>(null);
+
+  // Something else shown (the form, a place, the list): half open again.
+  const mode = draft ? `draft:${draft.id ?? ""}` : route.place && details ? `place:${route.place}` : "list";
+  useEffect(() => setSnap("half"), [mode]);
+  // A spot picked (on the map or from the search) while the sheet covers the map: lower it to show the pin.
+  const spot = draft ? `${draft.lat},${draft.lng}` : "";
+  useEffect(() => {
+    if (spot) setSnap((s) => (s === "full" ? "half" : s));
+  }, [spot]);
+  // The map's centre stays in the part the sheet leaves visible.
+  useEffect(() => {
+    if (!mobile || !map) return;
+    map.setBottomInset(snap === "peek" ? PEEK_PX : Math.round(window.innerHeight * HALF));
+  }, [mobile, map, snap]);
+  useEffect(() => () => map?.setBottomInset(0), [map]);
+
+  /** The grip and the header drag the sheet; a tap on the grip opens it one step further. */
+  const onPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
+    const el = ref.current;
+    const target = e.target as HTMLElement;
+    if (!mobile || !el || !target.closest(".sheet-grip, .panel-header") || target.closest("button, input, select, a, label")) return;
+    drag.current = { y: e.clientY, h: el.getBoundingClientRect().height, moved: false, grip: !!target.closest(".sheet-grip") };
+    el.setPointerCapture(e.pointerId);
+  };
+  const onPointerMove = (e: ReactPointerEvent<HTMLElement>) => {
+    const d = drag.current;
+    const el = ref.current;
+    if (!d || !el) return;
+    const dy = e.clientY - d.y;
+    if (!d.moved && Math.abs(dy) < 6) return;
+    d.moved = true;
+    el.classList.add("dragging");
+    el.style.height = `${Math.max(PEEK_PX * 0.6, Math.min(window.innerHeight - 48, d.h - dy))}px`;
+  };
+  const onPointerUp = (e: ReactPointerEvent<HTMLElement>) => {
+    const d = drag.current;
+    const el = ref.current;
+    drag.current = null;
+    if (!d || !el) return;
+    el.classList.remove("dragging");
+    const h = el.getBoundingClientRect().height;
+    el.style.height = "";
+    if (!d.moved) {
+      // (The capture sends the release to the sheet itself: where the press began says what was tapped.)
+      if (d.grip) setSnap((s) => (s === "peek" ? "half" : s === "half" ? "full" : "half"));
+      return;
+    }
+    // The nearest height, leaning the way it was pulled.
+    const vh = window.innerHeight;
+    const flick = (e.clientY - d.y) * -0.25;
+    const heights: [Snap, number][] = [["peek", PEEK_PX], ["half", vh * HALF], ["full", vh]];
+    setSnap(heights.reduce((best, cur) => (Math.abs(cur[1] - (h + flick)) < Math.abs(best[1] - (h + flick)) ? cur : best))[0]);
+  };
+
   return (
-    <aside className="panel place-panel">
+    <aside
+      ref={ref}
+      className={`panel place-panel${mobile ? ` sheet-${snap}` : ""}`}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+      // Typing on a phone: all the room the keyboard leaves.
+      onFocus={(e) => mobile && (e.target as HTMLElement).matches("input:not([type=checkbox]):not([type=radio]), textarea") && setSnap("full")}
+    >
+      <div className="sheet-grip" aria-hidden="true" />
       {draft ? <PlaceForm draft={draft} /> : route.place && details ? <PlaceDetails key={route.place} id={route.place} variant="panel" /> : <PlaceList />}
     </aside>
   );
 }
+
+/** The sheet's heights on phones: its header alone, half the screen, all of it. */
+type Snap = "peek" | "half" | "full";
+const PEEK_PX = 148;
+const HALF = 0.5;
 
 function CloseButton() {
   const { t } = useSettings();

@@ -40,6 +40,8 @@ export interface MapApi {
   project: (lng: number, lat: number) => { x: number; y: number };
   /** Calls `fn` on every frame the map moves or resizes; returns the unsubscribe. */
   onRender: (fn: () => void) => () => void;
+  /** How much of the map's bottom is covered (the place sheet on phones): its centre moves up, out from under it. */
+  setBottomInset: (px: number) => void;
 }
 
 export interface AppContextValue {

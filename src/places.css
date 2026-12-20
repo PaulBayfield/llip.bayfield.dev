@@ -556,6 +556,10 @@
 .place-panel {
   width: 340px;
 }
+/* The bottom sheet's grip, on phones only. */
+.sheet-grip {
+  display: none;
+}
 .panel-count {
   font-size: 12px;
   color: var(--text-faint);
@@ -908,21 +912,120 @@
 
 /* Phones: the panel is a sheet over the bottom of the map. */
 @media (max-width: 760px) {
-  .place-panel {
-    position: fixed;
-    z-index: 30;
+  /* The list, a place or the add form: a sheet that slides up from the bottom, over the map, which stays usable
+     above it (no dimming: a spot is picked by tapping the map). Dragged by its grip or header between three heights. */
+  .panel.place-panel {
+    --sheet-h: 50dvh;
+    top: auto;
     left: 0;
     right: 0;
     bottom: 0;
     width: auto;
-    height: min(62vh, 560px);
+    height: var(--sheet-h);
     border-left: 0;
-    border-radius: 14px 14px 0 0;
-    box-shadow: var(--shadow);
+    border-top: 1px solid var(--border);
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.14);
     padding-bottom: env(safe-area-inset-bottom);
+    overflow: hidden;
+    overscroll-behavior: contain;
+    transition: height 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation: sheet-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .place-panel.sheet-peek {
+    --sheet-h: 148px;
+  }
+  .place-panel.sheet-half {
+    --sheet-h: 50dvh;
+  }
+  .place-panel.sheet-full {
+    --sheet-h: calc(100dvh - var(--header-h, 48px));
+    border-radius: 0;
+  }
+  .place-panel.dragging {
+    transition: none;
+  }
+  .sidebar-backdrop:has(+ .place-panel) {
+    display: none;
+  }
+  .sheet-grip {
+    display: block;
+    position: relative;
+    flex: none;
+    height: 18px;
+    margin-bottom: -6px;
+    touch-action: none;
+    cursor: grab;
+  }
+  .sheet-grip::before {
+    content: "";
+    position: absolute;
+    top: 7px;
+    left: 50%;
+    width: 40px;
+    height: 4px;
+    margin-left: -20px;
+    border-radius: 2px;
+    background: var(--border-strong);
+  }
+  .place-panel .panel-header {
+    touch-action: none;
+  }
+  .place-panel .panel-body {
+    -webkit-overflow-scrolling: touch;
+  }
+  /* The form's buttons stay in reach at the bottom of the sheet. */
+  .place-form .form-actions {
+    position: sticky;
+    bottom: -16px;
+    margin: 8px -16px -16px;
+    padding: 10px 16px;
+    background: var(--bg);
+    border-top: 1px solid var(--border);
+    z-index: 1;
+  }
+  .place-form .form-actions button {
+    flex: 1;
+    height: 40px;
+    justify-content: center;
+  }
+  /* Bigger targets for fingers. */
+  .place-form .text-field,
+  .place-panel .panel-tools .text-field,
+  .place-panel select {
+    min-height: 40px;
+    font-size: 16px; /* under 16px, iOS zooms the page on focus */
+  }
+  .category-chip {
+    min-height: 34px;
   }
   .map-hint {
     max-width: calc(100% - 80px);
+  }
+  /* Add a place: a round button over the map, in reach of the thumb. */
+  .fab {
+    position: fixed;
+    z-index: 20;
+    right: 16px;
+    bottom: calc(24px + env(safe-area-inset-bottom));
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 52px;
+    padding: 0 20px 0 16px;
+    border: 0;
+    border-radius: 26px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font: inherit;
+    font-weight: 600;
+    font-size: 15px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+    cursor: pointer;
+  }
+  .fab:active {
+    transform: scale(0.97);
   }
 
   /* Place details: bottom sheet, as Calendar's event popover on phones. */

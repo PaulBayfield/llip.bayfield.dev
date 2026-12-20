@@ -367,6 +367,9 @@ export function MapView({ places, selected, onSelect, draft, onDraftMove, onCont
           m.off("resize", fn);
         };
       },
+      setBottomInset: (px) => {
+        if (m.getPadding().bottom !== px) m.easeTo({ padding: { top: 0, left: 0, right: 0, bottom: px }, duration: 250 });
+      },
     });
 
     // The container changes size when the sidebar or panel opens.
