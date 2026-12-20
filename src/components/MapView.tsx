@@ -132,8 +132,10 @@ const VIEW_KEY = "llip.view";
 const LAYER_KEY = "llip.layer";
 const ICON_PX = 32;
 
-// MapLibre v6 can't find its worker inside a bundle, so point it at Vite's copy.
-maplibregl.setWorkerUrl(workerUrl);
+// MapLibre v6 can't find its worker inside a bundle, so point it at Vite's copy. The worker fetches the tiles under the
+// content security policy sent with its own script, not the page's; its name only changes with MapLibre, and assets
+// are cached for a year (by the browser and the CDN), so the version makes each release load it with the current policy.
+maplibregl.setWorkerUrl(`${workerUrl}?v=${encodeURIComponent(__APP_VERSION__)}`);
 
 /** Category icons, rasterised once and added to every style the map loads. */
 const icons: Promise<[Category, ImageData][]> = Promise.all(CATEGORIES.map(async (c) => [c, await categoryImage(c, ICON_PX)] as [Category, ImageData]));
