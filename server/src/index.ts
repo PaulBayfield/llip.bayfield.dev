@@ -40,8 +40,17 @@ const inlineScripts = [...(indexHtml ?? "").matchAll(/<script>([\s\S]*?)<\/scrip
   (m) => `'sha256-${createHash("sha256").update(m[1]).digest("base64")}'`,
 );
 
-/** The base maps: CARTO's styles, tiles, fonts and sprites, and EOX's satellite imagery (see src/components/MapView.tsx). */
-const MAP_ORIGINS = ["https://basemaps.cartocdn.com", "https://*.basemaps.cartocdn.com", "https://tiles.maps.eox.at"];
+/**
+ * The base maps (see src/components/MapView.tsx): CARTO's styles, tiles, fonts and sprites, EOX's satellite imagery,
+ * IGN's aerial photographs and BD TOPO buildings in France, and the Terrain Tiles relief for 3D.
+ */
+const MAP_ORIGINS = [
+  "https://basemaps.cartocdn.com",
+  "https://*.basemaps.cartocdn.com",
+  "https://tiles.maps.eox.at",
+  "https://data.geopf.fr",
+  "https://s3.amazonaws.com",
+];
 
 const app = new Hono();
 
